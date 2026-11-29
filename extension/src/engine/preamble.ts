@@ -7,7 +7,7 @@
 //   main file without reading them, and TeX goes on with line N (\begin{document}), so line numbers stay exact;
 // - the worker splices the preamble's part of the dump log back in, so the cached log equals a normal one;
 // - a format is used only after one cached pass reproduced the last normal compile exactly (verify()).
-import { hashBytes, hashText } from './latexmk'
+import { hashText } from './latexmk'
 
 /** Placeholder in SETUP for the state file (log column, stream re-open code) that \everyjob reads. */
 const STATE_FILE = 'OLRSTATEFILE'
@@ -77,7 +77,9 @@ const BEGIN_DOCUMENT_LINE = /^[ \t]*\\begin[ \t]*\{document\}/
 const UNCOMMENTED_BEGIN = /^[^%\n]*\\begin[ \t]*\{document\}/m
 
 /** Source checks before a dump is worth trying. Returns why not, or null. */
-export function refuseSource(main: Uint8Array): string | null {
+export function refuseSource(main: Uint8Array, mainBase: string): string | null {
+  // the dump runs "\input <name>": a name TeX would split or expand doesn't work there
+  if (!/^[A-Za-z0-9._+-]+$/.test(mainBase)) return 'main file name with spaces or special characters'
   const text = latin1(main)
   if (text.startsWith('%&')) return 'first line %& (format line)'
   if (/\r(?!\n)/.test(text)) return 'CR line ends'
@@ -87,8 +89,9 @@ export function refuseSource(main: Uint8Array): string | null {
   return null
 }
 
-/** Hash of lines 1..N of the main file (the part the format stands for), or null if line N isn't \begin{document}. */
-export function prefixKey(main: Uint8Array, line: number): string | null {
+/** Where lines 1..N of the main file end (the part the format stands for: hash main[0, end)), or null if line N
+ *  isn't \begin{document}. */
+export function prefixEnd(main: Uint8Array, line: number): number | null {
   if (line < 2) return null
   let pos = 0
   for (let i = 1; i < line; i++) {
@@ -99,7 +102,7 @@ export function prefixKey(main: Uint8Array, line: number): string | null {
   const end = main.indexOf(10, pos)
   const lineN = latin1(main.subarray(pos, end < 0 ? main.length : end))
   if (!BEGIN_DOCUMENT_LINE.test(lineN)) return null
-  return hashBytes(main.subarray(0, end < 0 ? main.length : end + 1))
+  return end < 0 ? main.length : end + 1
 }
 
 /** Whether a project file the preamble read contains a \begin{document} of its own (outside comments). */
@@ -178,9 +181,11 @@ export interface DumpInfo {
 }
 
 /** Reads the dump log and the recorder file (.fls) of the dump. fmtDir: the dump's output folder. */
-export function parseDump(log: string, fls: string, fmtDir: string): DumpInfo {
+export function parseDump(rawLog: string, fls: string, fmtDir: string): DumpInfo {
+  // TeX wraps the log at 79 columns, also in the middle of a marker
+  const log = unwrap(rawLog).join('\n')
   const lines = (re: RegExp) => [...log.matchAll(re)]
-  const line = Number(lines(/^OLR-DUMP (\d+)/gm)[0]?.[1] ?? log.match(/ OLR-DUMP (\d+)/)?.[1] ?? 0)
+  const line = Number(log.match(/OLR-DUMP (\d+)/)?.[1] ?? 0)
   const probed = new Set(lines(/^OLR-PROBE (\d+)$/gm).map(m => Number(m[1])))
   const opened = new Map<number, string>()
   for (const m of lines(/^\\openout(\d+) = `([^']*)'\.$/gm)) opened.set(Number(m[1]), m[2])
@@ -248,11 +253,19 @@ export function spliceLog(cachedLog: string, seg: Segment, mainBase: string, rep
 
 /** Problems in a log that mean a cached pass can't be trusted (null: none). Applied to the normal pass too: a problem
  *  both have comes from the document, not from the format. line: \begin{document}'s line. */
-export function suspectLog(log: string, line: number): string | null {
-  if (/^! (Emergency stop|TeX capacity exceeded)/m.test(log) || log.includes('==> Fatal error occurred')) return 'fatal error'
+export function suspectLog(log: string, line: number, mainText: string): string | null {
+  // Fatal errors (Emergency stop, --halt-on-error) come from documents too; only running out of TeX's memory is
+  // suspect (the format could cause it).
+  if (/^! TeX capacity exceeded/m.test(log)) return 'TeX capacity exceeded'
   if (/olr@|<everyjob>|OLR-/.test(log)) return 'the format shows in the log'
-  // an error reported at a main-file line inside the preamble: the cached pass never read those lines
-  for (const m of log.matchAll(/^l\.(\d+) /gm)) if (Number(m[1]) < line) return `error at line ${m[1]}, inside the preamble`
+  // An error at a main-file line inside the preamble: the cached pass never read those lines. "l.12 <text>" names
+  // a line of whatever file was open; it's the main file's line if that line starts with the text TeX shows.
+  const mainLines = mainText.split(/\r?\n/)
+  for (const m of log.matchAll(/^l\.(\d+) (.*)$/gm)) {
+    const k = Number(m[1])
+    const shown = m[2].replace(/^\.\.\./, '').trimEnd()
+    if (k < line && shown && (mainLines[k - 1] ?? '').includes(shown)) return `error at line ${k}, inside the preamble`
+  }
   return null
 }
 
@@ -294,36 +307,47 @@ export function comparableSynctex(text: string): string {
 type Inflate = (bytes: Uint8Array) => Promise<Uint8Array>
 
 /** Problems in a pdfTeX PDF's structure: xref entries that don't point at their object, and references to objects
- *  that don't exist (what a lost preamble \pdfobj leaves). inflate: zlib decompression (DecompressionStream). */
+ *  that don't exist (what a lost preamble \pdfobj leaves). Reads only object dictionaries and object streams, never
+ *  other stream data, so it stays fast on PDFs with large images. inflate: zlib decompression. */
 export async function pdfProblems(pdf: Uint8Array, inflate: Inflate): Promise<string[]> {
-  const s = latin1(pdf)
   const problems: string[] = []
-  const tail = s.match(/startxref\s+(\d+)\s+%%EOF\s*$/)
+  const text = (from: number, to: number) => latin1(pdf.subarray(Math.max(0, from), Math.min(pdf.length, to)))
+  const tail = text(pdf.length - 1024, pdf.length).match(/startxref\s+(\d+)\s+%%EOF\s*$/)
   if (!tail) return ['no startxref']
   const at = Number(tail[1])
   const entries = new Map<number, { type: number; f2: number }>()
-  if (s.startsWith('xref', at)) {
-    const lines = s.slice(at).split(/\r?\n/)
+  /** Stream data of the object whose dictionary is dict and whose "stream" keyword ends at dataAt, decoded. */
+  const streamData = async (dict: string, dataAt: number): Promise<Uint8Array | null> => {
+    const len = Number(dict.match(/\/Length\s+(\d+)(?!\s+\d+\s+R)/)?.[1])
+    if (!Number.isFinite(len)) return null
+    const raw = pdf.subarray(dataAt, dataAt + len)
+    const filter = dict.match(/\/Filter\s*(\/\w+|\[[^\]]*\])/)?.[1]
+    if (!filter) return raw
+    return /^(\/FlateDecode|\[\s*\/FlateDecode\s*\])$/.test(filter) ? inflate(raw) : null
+  }
+  if (text(at, at + 4) === 'xref') {
+    // classic table: read lines until "trailer" (the table is small text)
+    const end = pdf.indexOf(0x74, at) // first "t" (of trailer); entries contain only digits, spaces, n, f
+    const lines = text(at, (end < 0 ? pdf.length : end) + 7).split(/\r?\n/)
     let i = 1
     while (i < lines.length && !lines[i].startsWith('trailer')) {
       const [first, count] = lines[i].trim().split(/\s+/).map(Number)
       i++
-      for (let k = 0; k < count; k++, i++) {
+      for (let k = 0; k < count && i < lines.length; k++, i++) {
         const [off, , t] = lines[i].trim().split(/\s+/)
         entries.set(first + k, { type: t === 'n' ? 1 : 0, f2: Number(off) })
       }
     }
   } else {
-    const hm = s.slice(at, at + 4000).match(/^(\d+) 0 obj\s*<<([\s\S]*?)>>\s*stream\r?\n/)
-    if (!hm) return ['xref stream not readable']
-    const dict = hm[2]
+    const head = text(at, at + 4000).match(/^(\d+) 0 obj\s*<<([\s\S]*?)>>\s*stream\r?\n/)
+    if (!head) return ['xref stream not readable']
+    const dict = head[2]
     const W = dict.match(/\/W\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s*\]/)?.slice(1).map(Number)
     const size = Number(dict.match(/\/Size\s+(\d+)/)?.[1])
-    const len = Number(dict.match(/\/Length\s+(\d+)/)?.[1])
-    if (!W || !size || !len) return ['xref stream dictionary not readable']
+    if (!W || !size) return ['xref stream dictionary not readable']
     const idx = dict.match(/\/Index\s*\[([^\]]*)\]/)?.[1].trim().split(/\s+/).map(Number) ?? [0, size]
-    const start = at + hm[0].length
-    const data = await inflate(pdf.subarray(start, start + len))
+    const data = await streamData(dict, at + head[0].length)
+    if (!data) return [] // a filter we can't decode: nothing to check
     let p = 0
     const rd = (w: number) => { let v = 0; for (let j = 0; j < w; j++) v = v * 256 + data[p++]; return v }
     for (let i = 0; i < idx.length; i += 2) {
@@ -336,31 +360,56 @@ export async function pdfProblems(pdf: Uint8Array, inflate: Inflate): Promise<st
     }
     if (p !== data.length) problems.push('xref stream size mismatch')
   }
-  const refs = (text: string, where: string) => {
-    for (const m of text.matchAll(/(?<![\d.])(\d+) (\d+) R\b/g)) {
+  const refs = (body: string, where: string) => {
+    for (const m of withoutStrings(body).matchAll(/(?<![\d.])(\d+) (\d+) R\b/g)) {
       const e = entries.get(Number(m[1]))
       if (!e || e.type === 0) problems.push(`${where} refers to missing object ${m[1]}`)
     }
   }
+  const STREAM = [0x73, 0x74, 0x72, 0x65, 0x61, 0x6d] // "stream"
+  const ENDOBJ = [0x65, 0x6e, 0x64, 0x6f, 0x62, 0x6a] // "endobj"
+  const startsAt = (pos: number, word: number[]) => word.every((c, j) => pdf[pos + j] === c)
   for (const [n, e] of entries) {
     if (e.type !== 1) continue
-    const head = s.slice(e.f2, e.f2 + 40).match(/^(\d+)\s+\d+\s+obj\b/)
+    const head = text(e.f2, e.f2 + 40).match(/^(\d+)\s+\d+\s+obj\b/)
     if (!head || Number(head[1]) !== n) { problems.push(`object ${n}: xref points elsewhere`); continue }
-    const endobj = s.indexOf('endobj', e.f2)
-    const body = s.slice(e.f2 + head[0].length, endobj < 0 ? undefined : endobj)
-    const streamAt = body.search(/\bstream\r?\n/)
-    const dict = streamAt < 0 ? body : body.slice(0, streamAt)
+    // the dictionary ends at "stream" or "endobj", whichever comes first (dictionaries hold no stream data)
+    let pos = e.f2 + head[0].length
+    while (pos < pdf.length && !(pdf[pos] === 0x73 && startsAt(pos, STREAM)) && !(pdf[pos] === 0x65 && startsAt(pos, ENDOBJ))) pos++
+    const dict = text(e.f2 + head[0].length, pos)
     refs(dict, `object ${n}`)
-    if (streamAt >= 0 && /\/Type\s*\/ObjStm/.test(dict)) {
-      const len = Number(dict.match(/\/Length\s+(\d+)(?!\s+\d+\s+R)/)?.[1])
+    if (startsAt(pos, STREAM) && /\/Type\s*\/ObjStm/.test(dict)) {
+      const nl = text(pos, pos + 8).match(/^stream\r?\n/)
       const first = Number(dict.match(/\/First\s+(\d+)/)?.[1])
-      if (!len || !first) { problems.push(`object stream ${n} not readable`); continue }
-      const dataAt = e.f2 + head[0].length + streamAt + body.slice(streamAt).match(/^stream\r?\n/)![0].length
-      const data = latin1(await inflate(pdf.subarray(dataAt, dataAt + len)))
-      refs(data.slice(first), `object stream ${n}`)
+      const data = nl && Number.isFinite(first) ? await streamData(dict, pos + nl[0].length) : null
+      if (data) refs(latin1(data).slice(first), `object stream ${n}`)
     }
   }
   return problems
+}
+
+/** PDF object text with its strings blanked out: "(see 9 0 R)" in a title or bookmark is text, not a reference.
+ *  Literal strings nest and escape parentheses; hex strings are <…> (not the << >> of dictionaries). */
+export function withoutStrings(text: string): string {
+  let out = ''
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === '(') {
+      let depth = 1
+      for (i++; i < text.length && depth > 0; i++) {
+        if (text[i] === '\\') i++
+        else if (text[i] === '(') depth++
+        else if (text[i] === ')') depth--
+      }
+      i--
+      out += '()'
+    } else if (c === '<' && text[i + 1] !== '<' && text[i - 1] !== '<') {
+      const end = text.indexOf('>', i)
+      i = end < 0 ? text.length : end
+      out += '<>'
+    } else out += c
+  }
+  return out
 }
 
 function latin1(bytes: Uint8Array): string {

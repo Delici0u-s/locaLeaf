@@ -156,7 +156,7 @@ const formats = new FormatCache({
   },
   sessionFiles: () => [...[...ctanPackages.keys()].map(p => `ctan:${p}`), ...[...askAnyway].map(n => `ask:${n}`)],
   version: id => projects.get(id)?.version ?? -1,
-  idle: ms => inFlight === 0 && performance.now() - lastRequestEnd >= ms,
+  idleFor: () => (inFlight > 0 ? -1 : performance.now() - lastRequestEnd),
   listFiles: dir => listFiles(dir),
   mkdirP: dir => mkdirP(dir),
   rmTree: dir => rmTree(dir),
@@ -442,7 +442,7 @@ async function compile(msg: CompileMessage): Promise<CompileResult> {
   const preamble = msg.compiler !== 'pdflatex' || !settings.preambleCache ? undefined : usedFormat ? 'used' : formats.note(msg.projectId)
   const result: CompileResult = { status, files, passes, errors, ms: performance.now() - t0, cached: false, outputDir: outDirRel, projectRoot: root, missingFonts: fonts, missingPackages: packages, needsShellEscape: needsShellEscape(finalLog), ...(preamble ? { preamble } : {}) }
   st.version++
-  formats.afterCompile(ctx, { success: status === 'success', converged, stopOnFirstError: msg.stopOnFirstError, usedFormat })
+  formats.afterCompile(ctx, { success: status === 'success', converged, usedFormat })
   st.dirty = false
   st.lastKey = optionsKey
   st.lastResult = { ...result, files: cloneFiles(files) }

@@ -37,6 +37,8 @@ export interface EngineSettings {
   preambleCacheMaxMB: number
   /** How many projects' formats are kept across engine restarts (0: none). */
   preambleCacheProjects: number
+  /** A preamble whose format failed is tried again after this many days. */
+  preambleCacheRetryDays: number
 }
 
 export interface InitMessage {
