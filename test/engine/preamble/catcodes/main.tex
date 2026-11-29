@@ -1,0 +1,8 @@
+\documentclass{article}
+\catcode`\|=13
+\def|{\textbar{}}
+\makeatletter
+\def\my@macro{at-macro}
+\begin{document}
+Bar: | and \my@macro.
+\end{document}

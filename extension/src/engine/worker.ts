@@ -356,7 +356,7 @@ async function compile(msg: CompileMessage): Promise<CompileResult> {
 
   const texCmd = buildTexCommand(msg)
   const ctx: CompileContext = {
-    projectId: msg.projectId, root, main: msg.main, outDir, compiler: msg.compiler, draft: msg.draft,
+    projectId: msg.projectId, root, main: msg.main, outDir, compiler: msg.compiler, draft: msg.draft, halting: msg.stopOnFirstError,
     sources: [...st.sources.keys()], rawMain: st.rawSources.get(msg.main)!, command: fmt => buildTexCommand(msg, fmt),
   }
   let usedFormat = false

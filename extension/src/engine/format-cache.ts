@@ -56,6 +56,8 @@ export interface CompileContext {
   outDir: string
   compiler: string
   draft: boolean
+  /** Stop on the first error (--halt-on-error): a fatal stop is then expected. */
+  halting: boolean
   /** The project's source files (relative to root): not generated, never restored or deleted by verification. */
   sources: string[]
   rawMain: Uint8Array
@@ -93,6 +95,10 @@ interface Blame {
   deps: Record<string, string>
   projectId: string
   at: number
+  /** \begin{document}'s line (when the dump got that far) and a hash of the main file up to it: a blame holds only
+   *  while that text is unchanged (the key alone ends at the first \begin{document} anywhere, e.g. in a \def). */
+  line?: number
+  text?: string
   /** A check ran when this was saved; if the engine never came back from it, it counts as an interrupted check. */
   pending?: boolean
   /** Checks interrupted so far (closing the browser or stopping a compile can do that): blamed from the second on. */
@@ -175,9 +181,13 @@ export class FormatCache {
   }
 
   /** The blame that keeps this preamble from being cached, if any. */
-  private async blamed(projectId: string, id: string, outDir: string): Promise<Blame | null> {
+  private async blamed(projectId: string, id: string, outDir: string, mainBytes: Uint8Array): Promise<Blame | null> {
     const b = this.blame.get(this.blameKey(projectId, id))
     if (!b || b.pending) return null
+    if (b.line && b.text) {
+      const end = prefixEnd(mainBytes, b.line)
+      if (end === null || (await sha(mainBytes.subarray(0, end))) !== b.text) return null
+    }
     if ((b.interrupted ?? 0) > 0 && (b.interrupted ?? 0) < MAX_INTERRUPTED && b.reason === 'interrupted') return null
     if (b.at < Date.now() - this.e.settings().preambleCacheRetryDays * DAY_MS) return null
     // the files the preamble read changed (a fixed local package): try again
@@ -185,8 +195,10 @@ export class FormatCache {
     return now && Object.entries(b.deps).every(([k, v]) => now[k] === v) ? b : null
   }
 
-  private async setBlame(projectId: string, id: string, reason: string, deps: Record<string, string>) {
-    this.blame.set(this.blameKey(projectId, id), { reason, deps, projectId, at: Date.now() })
+  private async setBlame(projectId: string, id: string, reason: string, deps: Record<string, string>, at?: { line: number; main: Uint8Array }) {
+    const end = at && at.line > 0 ? prefixEnd(at.main, at.line) : null
+    const text = at && end !== null ? await sha(at.main.subarray(0, end)) : undefined
+    this.blame.set(this.blameKey(projectId, id), { reason, deps, projectId, at: Date.now(), ...(text ? { line: at!.line, text } : {}) })
     this.notes.set(projectId, reason)
     this.e.print(`fast preamble: not used for this preamble: ${reason}`)
     await this.saveBlame().catch(() => undefined)
@@ -217,7 +229,7 @@ export class FormatCache {
     if (f.missing.some(n => FS.analyzePath(joinPath(ctx.outDir, n)).exists || FS.analyzePath(joinPath(ctx.outDir, `${n}.tex`)).exists)) return null
     const have = new Set(f.session)
     if (this.e.sessionFiles().some(n => !have.has(n))) return null
-    if (await this.blamed(ctx.projectId, f.key, ctx.outDir)) return null
+    if (await this.blamed(ctx.projectId, f.key, ctx.outDir, mainBytes)) return null
     // the folder may hold nothing (evicted project, new session) or another build's files: write this format
     this.writeFormatDir(ctx.projectId, f)
     for (const [name, bytes] of Object.entries(f.closed)) {
@@ -244,7 +256,7 @@ export class FormatCache {
     if (!f) return { suspect: 'format gone' }
     const spliced = spliceLog(log, f.seg, baseName(ctx.main), f.replay, f.ident)
     if (spliced === null) return { suspect: 'log splice failed' }
-    const bad = suspectLog(spliced, f.line, latin1(ctx.rawMain))
+    const bad = suspectLog(spliced, f.line, latin1(ctx.rawMain), ctx.halting)
     if (bad) return { suspect: bad }
     if (pdf) {
       const problems = await pdfProblems(pdf, inflate).catch(e => [`PDF not readable: ${e}`])
@@ -258,14 +270,14 @@ export class FormatCache {
   async judge(ctx: CompileContext, suspect: string, normalLog: string, normalPdf: Uint8Array | null) {
     const f = this.formats.get(ctx.projectId)
     if (!f) return
-    let normalBad = suspectLog(normalLog, f.line, latin1(ctx.rawMain))
+    let normalBad = suspectLog(normalLog, f.line, latin1(ctx.rawMain), ctx.halting)
     if (!normalBad && normalPdf && suspect.startsWith('PDF')) normalBad = (await pdfProblems(normalPdf, inflate).catch(() => ['?']))[0] ?? null
     if (normalBad && !suspect.startsWith('log splice')) {
       this.e.print(`fast preamble: pass ran normally (${suspect}; the normal pass has it too: ${normalBad})`)
       return
     }
     this.drop(ctx.projectId)
-    await this.setBlame(ctx.projectId, f.key, suspect, f.deps)
+    await this.setBlame(ctx.projectId, f.key, suspect, f.deps, { line: f.line, main: this.e.FS.readFile(joinPath(ctx.root, ctx.main)) })
   }
 
   /** A cached pass threw (the engine's memory was restored): blame the format. */
@@ -273,7 +285,7 @@ export class FormatCache {
     const f = this.formats.get(ctx.projectId)
     if (!f) return
     this.drop(ctx.projectId)
-    await this.setBlame(ctx.projectId, f.key, `crashed: ${String(error).split('\n')[0]}`, f.deps)
+    await this.setBlame(ctx.projectId, f.key, `crashed: ${String(error).split('\n')[0]}`, f.deps, { line: f.line, main: this.e.FS.readFile(joinPath(ctx.root, ctx.main)) })
   }
 
   // ---- building a format (background) ----
@@ -282,7 +294,8 @@ export class FormatCache {
   afterCompile(ctx: CompileContext, outcome: { success: boolean; converged: boolean; usedFormat: boolean }) {
     clearTimeout(this.timers.get(ctx.projectId))
     this.timers.delete(ctx.projectId)
-    if (!this.on() || ctx.compiler !== 'pdflatex' || outcome.usedFormat || !outcome.success || !outcome.converged) return
+    // also after a compile that used the format: a later pass may have found it outdated (build() keeps a usable one)
+    if (!this.on() || ctx.compiler !== 'pdflatex' || !outcome.success || !outcome.converged) return
     const refused = refuseSource(applyDraft(ctx.rawMain, ctx.draft), baseName(ctx.main))
     if (refused) { this.notes.set(ctx.projectId, refused); return }
     const version = this.e.version(ctx.projectId)
@@ -316,7 +329,7 @@ export class FormatCache {
     check()
     const mainBytes: Uint8Array = FS.readFile(joinPath(ctx.root, ctx.main))
     const id = await this.preambleId(ctx.main, mainBytes)
-    const blamed = await this.blamed(ctx.projectId, id, ctx.outDir)
+    const blamed = await this.blamed(ctx.projectId, id, ctx.outDir, mainBytes)
     if (blamed) { this.notes.set(ctx.projectId, blamed.reason); return }
     if (await this.usable(ctx)) return // already have one
     check()
@@ -345,7 +358,7 @@ export class FormatCache {
     const refuse = async (reason: string) => {
       e.rmTree(dir)
       this.written.delete(ctx.projectId)
-      await this.setBlame(ctx.projectId, id, reason, (await this.hashDeps(ctx.outDir, depNames)) ?? {})
+      await this.setBlame(ctx.projectId, id, reason, (await this.hashDeps(ctx.outDir, depNames)) ?? {}, { line: info.line, main: mainBytes })
     }
     if (dumpError) return refuse(`dump crashed: ${String(dumpError).split('\n')[0]}`)
     if (today() !== date) { e.rmTree(dir); return } // built across midnight: \today may be either day

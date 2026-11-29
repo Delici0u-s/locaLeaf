@@ -1,0 +1,8 @@
+\documentclass{article}
+\usepackage{etoolbox}
+\AtEndPreamble{\typeout{at end preamble}\def\endpre{end preamble ran}}
+\AfterEndPreamble{\typeout{after end preamble}}
+\AtBeginDocument{\typeout{at begin document}}
+\begin{document}
+Hooks: \endpre.
+\end{document}

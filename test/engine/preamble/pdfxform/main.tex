@@ -1,0 +1,7 @@
+\documentclass{article}
+\setbox0\hbox{Form}
+\immediate\pdfxform0
+\edef\myform{\the\pdflastxform}
+\begin{document}
+Form: \pdfrefxform\myform.
+\end{document}

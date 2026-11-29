@@ -7,6 +7,10 @@
   remembers the server's "not found" answers for a week (setting), so a new browser session doesn't ask again.
   Beamer example: 11.0 → 9.7 s, and 7.3 s with no network requests after a browser restart.
 - Every compile is about 80 ms faster (the engine's memory snapshot is taken once).
+- Fast preamble (pdfLaTeX, on by default): the preamble is compiled once in the background and later passes
+  start from it, after a check that the result is identical to a normal compile. Thesis example: 2.8 → 1.4 s
+  per pass. Details: [PREAMBLE.md](PREAMBLE.md).
+- A TeX run that crashes no longer leaves the engine broken until it restarts.
 
 ## 0.1.0 (2026-11-24)
 

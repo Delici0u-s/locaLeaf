@@ -1,0 +1,6 @@
+\documentclass{article}
+\InputIfFileExists{gen.tex}{}{\def\genval{none}}
+\begin{document}
+Generated: \genval.
+\newwrite\gen\immediate\openout\gen=gen.tex\immediate\write\gen{\string\def\string\genval{from the body}}\immediate\closeout\gen
+\end{document}

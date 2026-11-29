@@ -75,12 +75,17 @@ Everything around compiling works as before:
 If a project needs something the local engine can't do, it compiles on the server instead, and a notice says
 why. See [Limitations](#limitations).
 
-**Speed:** after a one-line edit, a short article shows its new PDF in under half a second, a beamer talk or
-a thesis in about 3 s, and a 200-page book in 6–7 s. That is close to native TeX Live on the same computer,
-so it helps most when your server is slow or busy. Measurements: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+**Speed:** after a one-line edit, a short article shows its new PDF in under half a second, a thesis in about
+1.5 s, a beamer talk in about 3.5 s, and a 200-page book in 6–7 s. That is close to native TeX Live on the same
+computer, so it helps most when your server is slow or busy. For pdfLaTeX, LocaLeaf compiles the preamble once
+in the background and starts later passes from it; it does that only after checking that the result is
+identical to a normal compile ([docs/PREAMBLE.md](docs/PREAMBLE.md)). Measurements:
+[docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 **Tested with:** Overleaf Community Edition and overleaf.com, in Brave (Linux), Chrome and Edge (Windows 11).
-It should work in any Chromium-based browser from version 120.
+Firefox so far only in the automated tests against Overleaf CE. It should work in any Chromium-based browser
+from version 120 and in Firefox from 128.
+
 
 **Needs:** about 260 MB of disk space, and a few hundred MB of memory while compiling. The engine closes
 itself after 15 minutes without use.

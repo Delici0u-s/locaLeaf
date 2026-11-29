@@ -1,0 +1,8 @@
+\documentclass{article}
+\edef\jn{\jobname}
+\newwrite\jobout
+\immediate\openout\jobout=\jobname.xyz
+\begin{document}
+Job name: \jn.
+\immediate\write\jobout{written in the body}
+\end{document}

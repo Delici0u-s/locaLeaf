@@ -1,0 +1,49 @@
+SyncTeX Version:1
+Input:1:/home/web_user/olr/small/./main.tex
+Input:2:/texlive/texmf-dist/tex/latex/base/article.cls
+Input:3:/texlive/texmf-dist/tex/latex/base/size10.clo
+Input:4:/texlive/texmf-dist/tex/latex/base/makeidx.sty
+Input:5:/texlive/texmf-dist/tex/latex/l3backend/l3backend-pdftex.def
+Input:6:/home/web_user/olr/small/./output.aux
+Output:pdf
+Magnification:1000
+Unit:1
+X Offset:0
+Y Offset:0
+Content:
+!409
+{1
+[1,8:4736286,46220574:26673152,41484288,0
+[1,8:8799518,46220574:22609920,40435712,0
+[1,8:8799518,6571294:22609920,786432,0
+(1,8:8799518,6571294:22609920,0,0
+h1,8:8799518,6571294:22609920,0,0
+)
+]
+[1,8:8799518,44254494:22609920,36044800,0
+(1,8:8799518,8865054:22609920,455111,0
+h1,7:8799518,8865054:983040,0,0
+x1,7:11384554,8865054
+g1,7:11603007,8865054
+x1,7:12844552,8865054
+k1,8:31409438,8865054:18564886
+g1,8:31409438,8865054
+)
+]
+(1,8:8799518,46220574:22609920,422343,0
+(1,8:8799518,46220574:22609920,422343,0
+k1,8:19940638,46220574:11141120
+x1,8:20268319,46220574
+k1,8:31409438,46220574:11141119
+)
+)
+]
+]
+!614
+}1
+Input:7:/home/web_user/olr/small/./output.aux
+!54
+Postamble:
+Count:28
+!24
+Post scriptum:

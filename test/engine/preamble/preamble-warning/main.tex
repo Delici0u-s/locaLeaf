@@ -1,0 +1,10 @@
+\documentclass{article}
+\usepackage[colorlinks=true,linkcolor=blue,bookmarksopen=true]{hyperref}
+\makeatletter
+\PackageWarning{olrtest}{A warning from the preamble}
+\PackageInfo{olrtest}{An info line from the preamble}
+\makeatother
+\typeout{A typeout from the preamble}
+\begin{document}
+\section{One}\label{one} Text, see \ref{one}.
+\end{document}

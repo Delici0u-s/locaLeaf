@@ -1,0 +1,9 @@
+\documentclass{article}
+\makeatletter
+\providecommand\lastval{none}
+\IfFileExists{\jobname.aux}{\input{\jobname.aux}}{}
+\makeatother
+\begin{document}
+Value: \lastval.
+\makeatletter\immediate\write\@auxout{\string\gdef\string\lastval{\thepage}}\makeatother
+\end{document}

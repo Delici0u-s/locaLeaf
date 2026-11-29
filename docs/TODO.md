@@ -4,7 +4,10 @@
 
 - [ ] Performance: measure where compile time goes (engine, WASM runtime, page), fix the biggest costs, update
   `docs/BENCHMARKS.md`. Done so far: package-server lookups (skip files TeX Live lacks, remember misses), memory
-  snapshot once (`dev/perf/profile.mjs` measures). Open: cached preamble format for pdfLaTeX (asked the author).
+  snapshot once (`dev/perf/profile.mjs` measures). Fast preamble for pdfLaTeX done (docs/PREAMBLE.md; reviewed and tested adversarially,
+  `npm run test:engine:preamble`, 86 cases).
+- [ ] Fast preamble, known slow paths (output correct): `\includeonly` makes every listed chapter a dependency of
+  the format (editing a chapter means a rebuild); XeLaTeX/LuaLaTeX can't dump their fonts or Lua state.
 - [x] Root cause of "TeX capacity exceeded" (below), time-boxed: not reproducible any more; the retry logs it now.
 - [x] Firefox support: `npm run build:firefox`, `npm run package` makes `localeaf-firefox-<version>.zip`,
   `npm run test:e2e:firefox`. addons-linter: 0 errors (the bundle ships in 64 MB parts: AMO refuses files over 100 MB).

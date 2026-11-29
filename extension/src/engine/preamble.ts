@@ -253,13 +253,14 @@ export function spliceLog(cachedLog: string, seg: Segment, mainBase: string, rep
 
 /** Problems in a log that mean a cached pass can't be trusted (null: none). Applied to the normal pass too: a problem
  *  both have comes from the document, not from the format. line: \begin{document}'s line. */
-export function suspectLog(log: string, line: number, mainText: string): string | null {
-  // Fatal errors (Emergency stop, --halt-on-error) come from documents too; only running out of TeX's memory is
-  // suspect (the format could cause it).
+export function suspectLog(log: string, line: number, mainText: string, halting = false): string | null {
   if (/^! TeX capacity exceeded/m.test(log)) return 'TeX capacity exceeded'
+  // A fatal stop may come from the document (a missing \end{document}) or from the format: it's checked with a
+  // normal pass. With --halt-on-error TeX stops at the first error on purpose.
+  if (!halting && (/^! Emergency stop/m.test(log) || log.includes('==> Fatal error occurred'))) return 'fatal error'
   if (/olr@|<everyjob>|OLR-/.test(log)) return 'the format shows in the log'
   // An error at a main-file line inside the preamble: the cached pass never read those lines. "l.12 <text>" names
-  // a line of whatever file was open; it's the main file's line if that line starts with the text TeX shows.
+  // a line of whatever file was open; it's the main file's line if that line holds the text TeX shows.
   const mainLines = mainText.split(/\r?\n/)
   for (const m of log.matchAll(/^l\.(\d+) (.*)$/gm)) {
     const k = Number(m[1])
@@ -318,8 +319,9 @@ export async function pdfProblems(pdf: Uint8Array, inflate: Inflate): Promise<st
   const entries = new Map<number, { type: number; f2: number }>()
   /** Stream data of the object whose dictionary is dict and whose "stream" keyword ends at dataAt, decoded. */
   const streamData = async (dict: string, dataAt: number): Promise<Uint8Array | null> => {
-    const len = Number(dict.match(/\/Length\s+(\d+)(?!\s+\d+\s+R)/)?.[1])
-    if (!Number.isFinite(len)) return null
+    const m = dict.match(/\/Length\s+(\d+)(\s+\d+\s+R)?/)
+    if (!m || m[2]) return null // an indirect length (pdfTeX doesn't write them): not checked
+    const len = Number(m[1])
     const raw = pdf.subarray(dataAt, dataAt + len)
     const filter = dict.match(/\/Filter\s*(\/\w+|\[[^\]]*\])/)?.[1]
     if (!filter) return raw

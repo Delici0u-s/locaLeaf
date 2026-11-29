@@ -1,0 +1,14 @@
+PWD /home/web_user/olr/small
+INPUT /texlive/texmf-dist/web2c/texmf.cnf
+INPUT /texlive/texmf-dist/texmf-var/web2c/pdftex/pdflatex.fmt
+INPUT main.tex
+OUTPUT /olr-fmt/736d616c6c/output.log
+INPUT /texlive/texmf-dist/tex/latex/base/article.cls
+INPUT /texlive/texmf-dist/tex/latex/base/article.cls
+INPUT /texlive/texmf-dist/tex/latex/base/size10.clo
+INPUT /texlive/texmf-dist/tex/latex/base/size10.clo
+INPUT /texlive/texmf-dist/tex/latex/base/size10.clo
+INPUT /texlive/texmf-dist/tex/latex/base/makeidx.sty
+INPUT /texlive/texmf-dist/tex/latex/base/makeidx.sty
+OUTPUT /olr-fmt/736d616c6c/output.idx
+OUTPUT /olr-fmt/736d616c6c/output.fmt

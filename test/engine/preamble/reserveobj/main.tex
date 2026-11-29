@@ -1,0 +1,7 @@
+\documentclass{article}
+\pdfobj reserveobjnum
+\edef\myobj{\the\pdflastobj}
+\begin{document}
+\immediate\pdfobj useobjnum \myobj {(Filled in the body)}
+Object \pdfannot width 2cm height 1cm depth 0pt {/Subtype /Text /Contents \myobj\space 0 R}.
+\end{document}

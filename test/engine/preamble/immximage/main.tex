@@ -1,0 +1,6 @@
+\documentclass{article}
+\immediate\pdfximage width 2cm {figure.png}
+\edef\myimg{\the\pdflastximage}
+\begin{document}
+Image: \pdfrefximage\myimg.
+\end{document}

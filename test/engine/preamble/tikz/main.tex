@@ -1,0 +1,10 @@
+\documentclass{article}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,patterns}
+\pgfmathsetseed{42}
+\begin{document}
+\begin{tikzpicture}
+\draw[->] (0,0) -- (2,1); \fill[pattern=north east lines] (3,0) rectangle (4,1);
+\node at (1,2) {\pgfmathparse{rnd}\pgfmathresult};
+\end{tikzpicture}
+\end{document}

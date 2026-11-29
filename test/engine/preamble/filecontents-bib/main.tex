@@ -1,0 +1,10 @@
+\begin{filecontents*}[overwrite]{refs.bib}
+@book{knuth, author={Donald Knuth}, title={The {\TeX}book}, year={1984}, publisher={Addison-Wesley}}
+@article{lamport, author={Leslie Lamport}, title={LaTeX}, journal={J}, year={1994}}
+\end{filecontents*}
+\documentclass{article}
+\begin{document}
+See \cite{knuth}.
+\bibliographystyle{plain}
+\bibliography{refs}
+\end{document}

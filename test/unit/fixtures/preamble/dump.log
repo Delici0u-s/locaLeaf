@@ -1,0 +1,235 @@
+This is pdfTeX, Version 3.141592653-2.6-1.40.29 (TeX Live 2026_texlyre_busytexwasm) (preloaded format=pdflatex 2026.8.14)  29 NOV 2026 19:51
+entering extended mode
+ %&-line parsing enabled.
+**&/texlive/texmf-dist/texmf-var/web2c/pdftex/pdflatex \edef\OLRrestoreat{\catc
+ode64=\the\catcode64\relax}\catcode64=11\relax \def\olr@abort#1{\immediate\writ
+e-1{OLR\string-ABORT #1}\batchmode\csname @@end\endcsname} \def\olr@cats#1{\cat
+code#1=9 \ifnum#1<255 \expandafter\olr@cats\expandafter{\the\numexpr#1+1\expand
+after}\fi} {\catcode13=13 \gdef\olr@seteol{\let^^M\olr@eol}} \def\olr@probe#1{\
+immediate\write#1{OLR\string-PROBE #1}\ifnum#1<15 \expandafter\olr@probe\expand
+after{\the\numexpr#1+1\expandafter}\fi} \def\olr@fill#1{\ifnum#1>0 =\expandafte
+r\olr@fill\expandafter{\the\numexpr#1-1\expandafter}\fi} \def\olr@col{0}\def\ol
+r@replay{} \xdef\olr@pdfstart{\the\pdflastobj,\the\pdflastxform,\the\pdflastxim
+age} \xdef\olr@cs{\the\numexpr\pdfcolorstackinit page direct{}\relax} \xdef\olr
+@ej{\detokenize\expandafter{\the\everyjob}} \def\olr@taint#1{\immediate\write-1
+{OLR\string-TAINT #1}} \def\olr@wrap#1{\expandafter\let\csname olr@p@#1\expanda
+fter\endcsname\csname #1\endcsname\expandafter\protected\expandafter\edef\csnam
+e #1\endcsname{\noexpand\olr@taint{#1}\expandafter\noexpand\csname olr@p@#1\end
+csname}} \def\olr@unwrap#1{\expandafter\let\csname #1\expandafter\endcsname\csn
+ame olr@p@#1\endcsname} \def\olr@wrapped{pdfinfo,pdfcatalog,pdfnames,pdftrailer
+,pdfmapfile,pdfmapline,pdfsetrandomseed,pdfoutline,pdfthread,pdfstartthread,pdf
+fontattr,pdfpkresolution} \@for\olr@x:=\olr@wrapped\do{\expandafter\olr@wrap\ex
+pandafter{\olr@x}} \let\olr@p@pdfobj\pdfobj \protected\def\pdfobj{\futurelet\ol
+r@next\olr@pdfobj} \def\olr@pdfobj{\ifx\olr@next r\else\olr@taint{pdfobj}\fi\ol
+r@p@pdfobj} \def\olr@skip{\openin15=/olr-fmt/736d616c6c/state.tex\relax\ifeof15
+ \else\begingroup\endlinechar=-1 \global\read15 to\olr@col\global\read15 to\olr
+@replay\endgroup\closein15 \fi   \olr@replay\ifnum\olr@col>0 \message{\olr@fill
+{\olr@col}}\fi   \begingroup\olr@cats{0}\catcode13=13 \endlinechar=13 \def\olr@
+n{1}\olr@seteol} \def\olr@eol{\ifnum\olr@n=\numexpr\olr@line-1\relax\expandafte
+r\olr@resume\else\edef\olr@n{\the\numexpr\olr@n+1}\fi} \def\olr@resume{\endgrou
+p\unvbox32767 \prevdepth=\olr@pd\relax\deadcycles=\olr@dc\relax   \let\olr@abor
+t\@undefined\let\olr@cats\@undefined\let\olr@seteol\@undefined\let\olr@skip\@un
+defined   \let\olr@eol\@undefined\let\olr@dump\@undefined\let\olr@line\@undefin
+ed\let\olr@resume\@undefined\let\OLRrestoreat\@undefined\let\olr@fill\@undefine
+d\let\olr@pd\@undefined\let\olr@dc\@undefined\let\olr@op\@undefined\let\olr@sav
+edoutput\@undefined\let\olr@capture\@undefined\let\olr@col\@undefined\let\olr@r
+eplay\@undefined\let\olr@x\@undefined\let\olr@next\@undefined\let\olr@probe\@un
+defined\let\olr@pdfstart\@undefined\let\olr@taint\@gobble\let\olr@cs\@undefined
+\let\olr@ej\@undefined} \def\olr@dump{   \ifnum\currentgrouplevel=0 \else\olr@a
+bort{group \the\currentgrouplevel}\fi   \ifvmode\else\olr@abort{mode}\fi   \ede
+f\olr@x{\detokenize\expandafter{\the\everyjob}}\ifx\olr@x\olr@ej\else\olr@taint
+{everyjob}\fi   \xdef\olr@line{\the\inputlineno}   \xdef\olr@pd{\the\prevdepth}
+\xdef\olr@dc{\the\deadcycles}\xdef\olr@op{\the\outputpenalty}   \expandafter\gd
+ef\expandafter\olr@savedoutput\expandafter{\the\output}   \global\output{\olr@c
+apture}   \message{OLR\string-DUMP \olr@line}   \@for\olr@x:=\olr@wrapped\do{\e
+xpandafter\olr@unwrap\expandafter{\olr@x}}\let\pdfobj\olr@p@pdfobj   \ifnum\num
+expr\pdfcolorstackinit page direct{}\relax>\numexpr\olr@cs+1\relax\olr@taint{pd
+fcolorstackinit}\fi   \immediate\write-1{OLR\string-PDF \olr@pdfstart/\the\pdfl
+astobj,\the\pdflastxform,\the\pdflastximage}   \olr@probe{0}   \RemoveFromHook{
+env/document/before}[olr]   \RemoveFromHook{begindocument/before}[olr]   \globa
+l\everyjob\expandafter{\the\everyjob\olr@skip}   \dump} \def\olr@capture{\globa
+l\setbox32767\vbox{\unvbox255 \unskip\setbox0\lastbox\unskip}   \global\output\
+expandafter{\olr@savedoutput}\global\outputpenalty=\olr@op\relax\global\deadcyc
+les=0   \immediate\write-1{OLR\string-PAGE-BEGIN}{\showboxdepth=100 \showboxbre
+adth=100000 \showbox32767}\immediate\write-1{OLR\string-PAGE-END}} \AddToHook{e
+nv/document/before}[olr]{\olr@dump} \AddToHook{begindocument/before}[olr]{\olr@
+abort{begindocument}} \OLRrestoreat \input main.tex
+(./main.tex (/texlive/texmf-dist/tex/latex/base/article.cls
+Document Class: article 2025/01/22 v1.4n Standard LaTeX document class
+(/texlive/texmf-dist/tex/latex/base/size10.clo
+File: size10.clo 2025/01/22 v1.4n Standard LaTeX file (size option)
+)
+\c@part=\count275
+\c@section=\count276
+\c@subsection=\count277
+\c@subsubsection=\count278
+\c@paragraph=\count279
+\c@subparagraph=\count280
+\c@figure=\count281
+\c@table=\count282
+\abovecaptionskip=\skip49
+\belowcaptionskip=\skip50
+\bibindent=\dimen148
+) (/texlive/texmf-dist/tex/latex/base/makeidx.sty
+Package: makeidx 2021/10/04 v1.0m Standard LaTeX package
+)
+\@indexfile=\write3
+\openout3 = `output.idx'.
+
+Writing index file output.idx
+A message from the preamble
+and one that ends mid-line OLR-DUMP 6
+OLR-PDF 0,0,0/0,0,0
+OLR-PROBE 0
+OLR-PROBE 1
+OLR-PROBE 2
+OLR-PROBE 4
+OLR-PROBE 5
+OLR-PROBE 6
+OLR-PROBE 7
+OLR-PROBE 8
+OLR-PROBE 9
+OLR-PROBE 10
+OLR-PROBE 11
+OLR-PROBE 12
+OLR-PROBE 13
+OLR-PROBE 14
+OLR-PROBE 15
+OLR-PAGE-BEGIN
+> \box32767=
+\vbox(0.0+0.0)x0.0
+.\write-{}
+
+! OK.
+<to be read again> 
+                   }
+l.6 \begin{document}
+                    
+
+OLR-PAGE-END
+ )
+Beginning to dump on file /olr-fmt/736d616c6c/output.fmt
+ (preloaded format=output 2026.11.29)
+32773 strings of total length 826482
+433124 memory locations dumped; current usage is 352&400359
+29304 multiletter control sequences
+\font\nullfont=nullfont
+\font\c__fp_exp_intarray=cmr10 at 0.00002pt
+\font\c__fp_trig_intarray=cmr10 at 0.00003pt
+\font\c_initex_cctab=cmr10 at 0.00005pt
+\font\c_other_cctab=cmr10 at 0.00006pt
+\font\c_str_cctab=cmr10 at 0.00008pt
+\font\g_tmpa_cctab=cmr10 at 0.00009pt
+\font\g_tmpb_cctab=cmr10 at 0.0001pt
+\font\g__regex_state_active_intarray=cmr10 at 0.00012pt
+\font\g__regex_thread_info_intarray=cmr10 at 0.00014pt
+\font\g__regex_submatch_prev_intarray=cmr10 at 0.00015pt
+\font\g__regex_submatch_begin_intarray=cmr10 at 0.00017pt
+\font\g__regex_submatch_end_intarray=cmr10 at 0.00018pt
+\font\g__regex_submatch_case_intarray=cmr10 at 0.0002pt
+\font\g__regex_balance_intarray=cmr10 at 0.00021pt
+\font\g__codepoint_category_index_intarray=cmr10 at 0.00023pt
+\font\g__codepoint_grapheme_index_intarray=cmr10 at 0.00024pt
+\font\g__codepoint_lowercase_index_intarray=cmr10 at 0.00026pt
+\font\g__codepoint_uppercase_index_intarray=cmr10 at 0.00027pt
+\font\g__codepoint_wordbreak_index_intarray=cmr10 at 0.00029pt
+\font\g__codepoint_category_blocks_intarray=cmr10 at 0.0003pt
+\font\g__codepoint_grapheme_blocks_intarray=cmr10 at 0.00032pt
+\font\g__codepoint_lowercase_blocks_intarray=cmr10 at 0.00034pt
+\font\g__codepoint_uppercase_blocks_intarray=cmr10 at 0.00035pt
+\font\g__codepoint_wordbreak_blocks_intarray=cmr10 at 0.00037pt
+\font\OMX/cmex/m/n/10=cmex10
+\font\tenln=line10
+\font\tenlnw=linew10
+\font\tencirc=lcircle10
+\font\tencircw=lcirclew10
+\font\OT1/cmr/m/n/5=cmr5
+\font\OT1/cmr/m/n/7=cmr7
+\font\OT1/cmr/m/n/10=cmr10
+\font\OML/cmm/m/it/5=cmmi5
+\font\OML/cmm/m/it/7=cmmi7
+\font\OML/cmm/m/it/10=cmmi10
+\font\OMS/cmsy/m/n/5=cmsy5
+\font\OMS/cmsy/m/n/7=cmsy7
+\font\OMS/cmsy/m/n/10=cmsy10
+\font\c_code_cctab=cmr10 at 0.00038pt
+\font\c_document_cctab=cmr10 at 0.0004pt
+627714 words of font info for 40 preloaded fonts
+1141 hyphenation exceptions
+Hyphenation trie of length 348752 has 8064 ops out of 35111
+  143 for language 88
+  110 for language 86
+  138 for language 85
+  7 for language 84
+  12 for language 83
+  53 for language 82
+  127 for language 81
+  195 for language 80
+  71 for language 79
+  248 for language 78
+  62 for language 77
+  66 for language 76
+  119 for language 74
+  76 for language 73
+  58 for language 72
+  21 for language 71
+  194 for language 70
+  37 for language 69
+  23 for language 68
+  852 for language 67
+  852 for language 66
+  21 for language 65
+  38 for language 64
+  38 for language 63
+  77 for language 62
+  58 for language 61
+  206 for language 60
+  25 for language 59
+  216 for language 58
+  27 for language 57
+  7 for language 56
+  37 for language 55
+  229 for language 54
+  38 for language 53
+  21 for language 52
+  147 for language 39
+  185 for language 38
+  18 for language 36
+  50 for language 35
+  429 for language 34
+  235 for language 33
+  207 for language 32
+  39 for language 31
+  76 for language 30
+  40 for language 29
+  89 for language 28
+  6 for language 27
+  31 for language 26
+  113 for language 23
+  145 for language 22
+  377 for language 21
+  224 for language 20
+  265 for language 19
+  60 for language 18
+  63 for language 17
+  19 for language 16
+  14 for language 15
+  3 for language 13
+  21 for language 12
+  54 for language 11
+  36 for language 10
+  5 for language 9
+  148 for language 6
+  97 for language 5
+  46 for language 4
+  137 for language 3
+  2 for language 1
+  181 for language 0
+0 words of pdfTeX memory
+0 indirect objects
+No pages of output.
+PDF statistics:
+ 0 PDF objects out of 1000 (max. 8388607)
+ 0 named destinations out of 1000 (max. 500000)
+ 1 words of extra memory for PDF output out of 10000 (max. 10000000)
+

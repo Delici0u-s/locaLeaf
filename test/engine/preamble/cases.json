@@ -1,0 +1,1604 @@
+{
+ "$comment": "Fast-preamble engine tests (test/engine/preamble.mjs). Each case is a project in test/engine/preamble/<project or name>/ (or a bench fixture) and a list of steps, run on both engines (cached and normal). compile: options; expect: used | normal (the cached engine used the format or not); build: ready | refused | none | any | skip (what the background build did after this compile; skip: no wait); reason: regex for the refusal line; preambleMatches: regex for the result's preamble note; status: the normal compile's status (case premise); noBlame: the format must not be blacklisted. edit: [{path?, append | replace: [from, to] | content | delete}] (default path: the main file); clear, abort (cached engine only: wipes its memory, the next TeX run crashes), shiftDays (both workers' clocks), waitIdle (sleep idle time + ms), restart (true: after the build state and with formatSaved the format are saved; \"now\": at once), evict (compile maxProjects other projects). Without steps: compile (build ready or refused by expect), edit the body, compile (expect used or normal). doc: the case number in docs/PREAMBLE.md section 12. knownFailure: why a failing case is expected to fail.",
+ "defaults": {
+  "main": "main.tex",
+  "compiler": "pdflatex",
+  "bodyEdit": "\\par Preamble test edit."
+ },
+ "lineEnds": {
+  "crlf": "\r\n",
+  "cr": "\r"
+ },
+ "filler": "_filler",
+ "idb": {
+  "name": "olr-engine-cache",
+  "store": "files",
+  "$comment": "the engine worker's IndexedDB (extension/src/engine/worker.ts), read to know when a format is saved"
+ },
+ "timing": {
+  "settleMarginMs": 300,
+  "quickProbeMs": 100,
+  "quietProbes": 2,
+  "probeEveryMs": 250,
+  "$comment": "settle: after the idle time + margin, the background work is done when quietProbes probes in a row answer within quickProbeMs (a TeX run blocks the worker) without a build line"
+ },
+ "cases": [
+  {
+   "name": "basic-error",
+   "doc": "#1",
+   "expect": "used"
+  },
+  {
+   "name": "preamble-warning",
+   "doc": "#2",
+   "expect": "used"
+  },
+  {
+   "name": "makeindex",
+   "doc": "#3",
+   "steps": [
+    {
+     "compile": {},
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "append": "Kiwis\\index{kiwi} and more pears\\index{pear}."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    }
+   ]
+  },
+  {
+   "name": "glossaries",
+   "doc": "#4",
+   "expect": "used"
+  },
+  {
+   "name": "nomencl",
+   "doc": "#5",
+   "expect": "used"
+  },
+  {
+   "name": "filecontents-bib",
+   "doc": "#6",
+   "steps": [
+    {
+     "compile": {},
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "replace": [
+        "See \\cite{knuth}.",
+        "See \\cite{knuth} and \\cite{lamport}."
+       ]
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    }
+   ]
+  },
+  {
+   "name": "input-begin",
+   "doc": "#7",
+   "steps": [
+    {
+     "compile": {},
+     "build": "none"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "normal",
+     "preambleMatches": "no .begin.document. in the main file"
+    }
+   ]
+  },
+  {
+   "name": "sameline",
+   "doc": "#8",
+   "expect": "refused",
+   "reason": "first line"
+  },
+  {
+   "name": "macro-begin",
+   "doc": "#9",
+   "expect": "refused",
+   "reason": "isn't .begin.document"
+  },
+  {
+   "name": "iffalse-begin",
+   "doc": "#10",
+   "expect": "used"
+  },
+  {
+   "name": "pdfinfo",
+   "doc": "#11",
+   "expect": "refused",
+   "reason": "pdfinfo"
+  },
+  {
+   "name": "pdfobj",
+   "doc": "#12",
+   "expect": "refused",
+   "reason": "pdfobj"
+  },
+  {
+   "name": "reserveobj",
+   "doc": "#13",
+   "expect": "used"
+  },
+  {
+   "name": "pdfxform",
+   "doc": "#14",
+   "expect": "refused",
+   "reason": "xform"
+  },
+  {
+   "name": "immximage",
+   "doc": "#15",
+   "expect": "refused",
+   "reason": "check failed"
+  },
+  {
+   "name": "mapline",
+   "doc": "#16",
+   "expect": "refused",
+   "reason": "pdfmapline"
+  },
+  {
+   "name": "transparent",
+   "doc": "#17",
+   "expect": "refused",
+   "reason": "pdfcolorstackinit"
+  },
+  {
+   "name": "docmeta",
+   "doc": "#18",
+   "steps": [
+    {
+     "compile": {},
+     "build": "none"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "normal",
+     "preambleMatches": "DocumentMetadata"
+    }
+   ]
+  },
+  {
+   "name": "everyjob",
+   "doc": "#19",
+   "expect": "refused",
+   "reason": "everyjob|splice"
+  },
+  {
+   "name": "local-sty-edit",
+   "doc": "#20",
+   "steps": [
+    {
+     "compile": {},
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "path": "mystyle.sty",
+       "replace": [
+        "version one",
+        "version two"
+       ]
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "normal",
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    }
+   ]
+  },
+  {
+   "name": "ifexists-missing",
+   "doc": "#21",
+   "steps": [
+    {
+     "compile": {},
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "path": "chap.tex",
+       "content": "Chapter.\n"
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "normal",
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    }
+   ]
+  },
+  {
+   "name": "ifexists-generated",
+   "doc": "#22",
+   "steps": [
+    {
+     "compile": {},
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "replace": [
+        "\\section{Second}",
+        "\\section{Second}\n\\section{Third}"
+       ]
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used",
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit 2."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    }
+   ],
+   "$note": "The edit compile uses the format in pass 1; the new .toc makes it outdated for pass 2, so a rebuild follows (afterCompile schedules one after every converged compile)."
+  },
+  {
+   "name": "xr",
+   "doc": "#23",
+   "steps": [
+    {
+     "compile": {},
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    },
+    {
+     "edit": [
+      {
+       "path": "other.aux",
+       "replace": [
+        "{{7}{1}}",
+        "{{8}{1}}"
+       ]
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "normal",
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit 2."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    }
+   ]
+  },
+  {
+   "name": "today-edef",
+   "doc": "#24",
+   "steps": [
+    {
+     "compile": {},
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    },
+    {
+     "shiftDays": 1
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit 2."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "normal",
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit 3."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    },
+    {
+     "shiftDays": 0
+    }
+   ]
+  },
+  {
+   "name": "draft-toggle",
+   "doc": "#25",
+   "steps": [
+    {
+     "compile": {
+      "draft": true
+     },
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit 1."
+      }
+     ]
+    },
+    {
+     "compile": {
+      "draft": true
+     },
+     "expect": "used"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit 2."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "normal",
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit 3."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit 4."
+      }
+     ]
+    },
+    {
+     "compile": {
+      "draft": true
+     },
+     "expect": "normal",
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit 5."
+      }
+     ]
+    },
+    {
+     "compile": {
+      "draft": true
+     },
+     "expect": "used"
+    }
+   ]
+  },
+  {
+   "name": "subfolder",
+   "doc": "#26",
+   "main": "doc/main.tex",
+   "steps": [
+    {
+     "compile": {},
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "path": "doc/main.tex",
+       "append": "\\par Preamble test edit."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    },
+    {
+     "edit": [
+      {
+       "path": "shared/defs.tex",
+       "replace": [
+        "shared one",
+        "shared two"
+       ]
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "normal",
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "path": "doc/docstyle.sty",
+       "replace": [
+        "doc style",
+        "doc style two"
+       ]
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "normal",
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "path": "doc/main.tex",
+       "append": "\\par Preamble test edit 2."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    }
+   ]
+  },
+  {
+   "name": "catcodes",
+   "doc": "#27",
+   "expect": "used"
+  },
+  {
+   "name": "sbox-graphic",
+   "doc": "#28",
+   "expect": "used"
+  },
+  {
+   "name": "package-sbox",
+   "doc": "#29 (SyncTeX risk 5)",
+   "expect": "any"
+  },
+  {
+   "name": "crlf",
+   "doc": "#30",
+   "lineEnds": "crlf",
+   "expect": "used"
+  },
+  {
+   "name": "percent-amp",
+   "doc": "#31",
+   "steps": [
+    {
+     "compile": {},
+     "build": "none"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "normal",
+     "preambleMatches": "%&"
+    }
+   ]
+  },
+  {
+   "name": "big-preamble",
+   "doc": "#32",
+   "fixture": "cleanthesis",
+   "expect": "used"
+  },
+  {
+   "name": "beamer",
+   "doc": "#33",
+   "fixture": "metropolis-demo",
+   "expect": "used"
+  },
+  {
+   "name": "ieee",
+   "doc": "fixture",
+   "fixture": "ieee-journal",
+   "expect": "used"
+  },
+  {
+   "name": "stop-during-build",
+   "doc": "#34",
+   "steps": [
+    {
+     "compile": {},
+     "build": "skip"
+    },
+    {
+     "waitIdle": 300
+    },
+    {
+     "restart": "now"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit 1."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "build": "any"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit 2."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "build": "any"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit 3."
+      }
+     ]
+    },
+    {
+     "compile": {}
+    }
+   ]
+  },
+  {
+   "name": "crash-loop",
+   "doc": "#35",
+   "steps": [
+    {
+     "compile": {},
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit 1."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    },
+    {
+     "abort": true
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit 2."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "normal",
+     "build": "refused",
+     "reason": "crashed"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit 3."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "normal",
+     "build": "none"
+    },
+    {
+     "restart": true
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit 4."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "normal",
+     "build": "none"
+    }
+   ]
+  },
+  {
+   "name": "persist",
+   "doc": "#36",
+   "steps": [
+    {
+     "compile": {},
+     "build": "ready"
+    },
+    {
+     "restart": true,
+     "formatSaved": true
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    }
+   ]
+  },
+  {
+   "name": "clear-cache",
+   "doc": "#37",
+   "steps": [
+    {
+     "compile": {},
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit 1."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    },
+    {
+     "clear": true
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit 2."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "normal",
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit 3."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    }
+   ]
+  },
+  {
+   "name": "ctan-midway",
+   "doc": "#38",
+   "steps": [
+    {
+     "compile": {},
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit 1."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    },
+    {
+     "restart": true,
+     "formatSaved": true
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit 2."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    }
+   ]
+  },
+  {
+   "name": "many-projects",
+   "doc": "#39",
+   "steps": [
+    {
+     "compile": {},
+     "build": "ready"
+    },
+    {
+     "evict": true
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    }
+   ]
+  },
+  {
+   "name": "xelatex",
+   "doc": "#40",
+   "steps": [
+    {
+     "compile": {
+      "compiler": "xelatex"
+     },
+     "build": "none",
+     "undefinedPreamble": true
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit."
+      }
+     ]
+    },
+    {
+     "compile": {
+      "compiler": "xelatex"
+     },
+     "build": "none",
+     "undefinedPreamble": true
+    }
+   ]
+  },
+  {
+   "name": "lualatex",
+   "doc": "#40",
+   "project": "xelatex",
+   "steps": [
+    {
+     "compile": {
+      "compiler": "lualatex"
+     },
+     "build": "none",
+     "undefinedPreamble": true
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit."
+      }
+     ]
+    },
+    {
+     "compile": {
+      "compiler": "lualatex"
+     },
+     "build": "none",
+     "undefinedPreamble": true
+    }
+   ]
+  },
+  {
+   "name": "long-lines",
+   "expect": "used"
+  },
+  {
+   "name": "endinput-main",
+   "expect": "used"
+  },
+  {
+   "name": "input-subfolder-edit",
+   "steps": [
+    {
+     "compile": {},
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "path": "setup/macros.tex",
+       "replace": [
+        "setup one",
+        "setup two"
+       ]
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "normal",
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    }
+   ]
+  },
+  {
+   "name": "ifexists-subfolder",
+   "steps": [
+    {
+     "compile": {},
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "path": "chapters/extra.tex",
+       "content": "Extra.\n"
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "normal",
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    }
+   ]
+  },
+  {
+   "name": "ifexists-noext",
+   "steps": [
+    {
+     "compile": {},
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "path": "appendix.tex",
+       "content": "Appendix.\n"
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "normal",
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    }
+   ]
+  },
+  {
+   "name": "ifexists-later-pkg",
+   "steps": [
+    {
+     "compile": {},
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "path": "olrlocal.sty",
+       "content": "\\ProvidesPackage{olrlocal}\n\\newcommand\\localstate{local package}\n"
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "normal",
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    }
+   ]
+  },
+  {
+   "name": "includeonly",
+   "knownFailure": "performance: \\includeonly opens every listed file in the preamble (the .fls has INPUT ./chap-a.tex, ./chap-b.tex), so each chapter is a dependency and editing one means a normal compile and a rebuild",
+   "steps": [
+    {
+     "compile": {},
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    },
+    {
+     "edit": [
+      {
+       "replace": [
+        "\\includeonly{chap-a}",
+        "\\includeonly{chap-a,chap-b}"
+       ]
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "normal",
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "path": "chap-b.tex",
+       "append": "More B."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    }
+   ]
+  },
+  {
+   "name": "comment-begin",
+   "expect": "used"
+  },
+  {
+   "name": "indented-begin",
+   "expect": "used"
+  },
+  {
+   "name": "begin-trailing",
+   "expect": "used"
+  },
+  {
+   "name": "def-begin",
+   "expect": "used"
+  },
+  {
+   "name": "def-begin-blame",
+   "project": "def-begin",
+   "steps": [
+    {
+     "edit": [
+      {
+       "replace": [
+        "\\usepackage{amsmath}",
+        "\\usepackage{amsmath}\\pdfinfo{/Author (X)}"
+       ]
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "build": "refused",
+     "reason": "pdfinfo"
+    },
+    {
+     "edit": [
+      {
+       "replace": [
+        "\\usepackage{amsmath}\\pdfinfo{/Author (X)}",
+        "\\usepackage{amsmath}"
+       ]
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "normal",
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    }
+   ]
+  },
+  {
+   "name": "beamer-frames",
+   "steps": [
+    {
+     "compile": {},
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    },
+    {
+     "edit": [
+      {
+       "replace": [
+        "\\includeonlyframes{f1}",
+        "\\includeonlyframes{f1,f2}"
+       ]
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "normal",
+     "build": "ready"
+    }
+   ]
+  },
+  {
+   "name": "hyperref-cleveref",
+   "steps": [
+    {
+     "compile": {},
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\section{Two}\\label{s2} See \\cref{s2}."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    }
+   ]
+  },
+  {
+   "name": "today-print",
+   "expect": "used"
+  },
+  {
+   "name": "jobname",
+   "steps": [
+    {
+     "compile": {},
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\immediate\\write\\jobout{another line}"
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    }
+   ]
+  },
+  {
+   "name": "reads-aux",
+   "expect": "used"
+  },
+  {
+   "name": "generated-input",
+   "expect": "any"
+  },
+  {
+   "name": "babel-shorthands",
+   "expect": "used"
+  },
+  {
+   "name": "body-error-input",
+   "steps": [
+    {
+     "compile": {},
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used",
+     "noBlame": true
+    }
+   ]
+  },
+  {
+   "name": "stop-on-first-error",
+   "steps": [
+    {
+     "compile": {
+      "stopOnFirstError": true
+     },
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\undefinedbodyerror"
+      }
+     ]
+    },
+    {
+     "compile": {
+      "stopOnFirstError": true
+     },
+     "expect": "used",
+     "status": "stopped-on-first-error"
+    }
+   ]
+  },
+  {
+   "name": "glyphtounicode-late",
+   "steps": [
+    {
+     "compile": {},
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "append": "Math: $\\alpha+\\beta\\bullet\\sum$ and \\texttt{typewriter}."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    }
+   ]
+  },
+  {
+   "name": "pdfprimitive-info",
+   "expect": "refused",
+   "reason": "check failed|pdfinfo"
+  },
+  {
+   "name": "etoolbox-hooks",
+   "expect": "used"
+  },
+  {
+   "name": "listfiles",
+   "expect": "used"
+  },
+  {
+   "name": "lone-cr",
+   "lineEnds": "cr",
+   "steps": [
+    {
+     "compile": {},
+     "build": "none"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "normal",
+     "preambleMatches": "CR"
+    }
+   ]
+  },
+  {
+   "name": "filecontents-sub",
+   "expect": "refused",
+   "reason": "another folder|no format written"
+  },
+  {
+   "name": "preamble-error",
+   "expect": "refused",
+   "reason": "preamble error"
+  },
+  {
+   "name": "endlinechar",
+   "expect": "any"
+  },
+  {
+   "name": "utf8-preamble-message",
+   "expect": "used"
+  },
+  {
+   "name": "utf8-body-wrap",
+   "expect": "used"
+  },
+  {
+   "name": "tikz",
+   "expect": "used"
+  },
+  {
+   "name": "biblatex",
+   "steps": [
+    {
+     "compile": {},
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "replace": [
+        "Cite \\cite{knuth}.",
+        "Cite \\cite{knuth} and \\cite{lamport}."
+       ]
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    }
+   ]
+  },
+  {
+   "name": "main-renamed",
+   "main": "thesis.tex",
+   "expect": "used"
+  },
+  {
+   "name": "compile-during-build",
+   "project": "stop-during-build",
+   "steps": [
+    {
+     "compile": {},
+     "build": "skip"
+    },
+    {
+     "waitIdle": 300
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit 1."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "build": "any"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit 2."
+      }
+     ]
+    },
+    {
+     "compile": {}
+    }
+   ]
+  },
+  {
+   "name": "preamble-edit-back",
+   "project": "plain",
+   "steps": [
+    {
+     "compile": {},
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "replace": [
+        "\\usepackage{amsmath}",
+        "\\usepackage{amsmath}\\usepackage{amssymb}"
+       ]
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "normal",
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "replace": [
+        "\\usepackage{amsmath}\\usepackage{amssymb}",
+        "\\usepackage{amsmath}"
+       ]
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "normal",
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    }
+   ]
+  },
+  {
+   "name": "marker-wrap",
+   "expect": "used"
+  },
+  {
+   "name": "marker-wrap-digits",
+   "expect": "used"
+  },
+  {
+   "name": "blame-shared-crash",
+   "project": "blame-shared",
+   "steps": [
+    {
+     "compile": {},
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit 1."
+      }
+     ]
+    },
+    {
+     "abort": true
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit 2."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "normal",
+     "build": "refused",
+     "reason": "crashed"
+    }
+   ]
+  },
+  {
+   "name": "blame-shared-other",
+   "project": "blame-shared",
+   "expect": "used"
+  },
+  {
+   "name": "marker-col78",
+   "expect": "refused",
+   "reason": "column 78"
+  },
+  {
+   "name": "marker-col77",
+   "expect": "used"
+  },
+  {
+   "name": "main-space",
+   "main": "main space.tex",
+   "steps": [
+    {
+     "compile": {},
+     "build": "none"
+    },
+    {
+     "edit": [
+      {
+       "path": "main space.tex",
+       "append": "\\par Preamble test edit."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "normal",
+     "preambleMatches": "main file name"
+    }
+   ]
+  },
+  {
+   "name": "add-unrelated-file",
+   "steps": [
+    {
+     "compile": {},
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "path": "notes.txt",
+       "content": "not read by TeX\n"
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "normal",
+     "build": "ready"
+    },
+    {
+     "edit": [
+      {
+       "append": "\\par Preamble test edit."
+      }
+     ]
+    },
+    {
+     "compile": {},
+     "expect": "used"
+    }
+   ]
+  }
+ ]
+}
