@@ -29,6 +29,14 @@ export interface EngineSettings {
   persistBuildProjects: number
   /** Remember the package server's "not found" answers across engine restarts for this many days (0: off). */
   rememberMissesDays: number
+  /** Cache each pdfLaTeX project's preamble as a format, checked against a normal compile before use. */
+  preambleCache: boolean
+  /** Build formats only after the engine was idle this long. */
+  preambleCacheIdleMs: number
+  /** Formats larger than this aren't kept. */
+  preambleCacheMaxMB: number
+  /** How many projects' formats are kept across engine restarts (0: none). */
+  preambleCacheProjects: number
 }
 
 export interface InitMessage {
@@ -108,6 +116,8 @@ export interface CompileResult {
   missingPackages: string[]
   /** The document needs shell escape (e.g. minted), which the engine doesn't have. */
   needsShellEscape: boolean
+  /** Fast preamble (pdfLaTeX): "used" when a pass loaded the cached preamble, else why there's none (if known). */
+  preamble?: string
   message?: string
 }
 

@@ -45,7 +45,9 @@
         "engineIdleMinutes",
         "engine.biberArgs",
         "engine.persistBuildMB",
-        "engine.persistBuildProjects"
+        "engine.persistBuildProjects",
+        "engine.preambleCache",
+        "engine.preambleCacheProjects"
       ]
     }
   ],
@@ -195,6 +197,14 @@
     },
     "engine.persistBuildProjects": {
       "label": "…for this many projects"
+    },
+    "engine.preambleCache": {
+      "label": "Fast preamble (pdfLaTeX)",
+      "help": "Compiles the preamble once and starts each pass from it: 15–60 % faster. Used only after it reproduced a normal compile exactly."
+    },
+    "engine.preambleCacheProjects": {
+      "label": "…keep it for this many projects",
+      "help": "Across browser restarts. 0: none."
     },
     "engine.rememberMissesDays": {
       "label": "Remember files the package server doesn't have for",

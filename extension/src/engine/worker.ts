@@ -3,6 +3,7 @@
 // keeps its files in the in-memory FS between compiles, so recompiles only write what changed.
 import type { CompileMessage, CompileResult, EngineSettings, FromWorker, SyncMessage, ToWorker } from './protocol'
 import { kpseFormat, packageFiles } from './ctan'
+import { FormatCache, type CompileContext } from './format-cache'
 import { applyDraft, bibtexKey, countErrors, dirname, extname, fontKey, hashBytes, joinPath, missingFiles, missingFonts, missingPackages, needsShellEscape, packageServerKey, sameSnapshot, skipLookup } from './latexmk'
 
 // Typed loosely: the project compiles with the DOM lib, not WebWorker.
@@ -28,6 +29,8 @@ interface ProjectState {
   lastResult: CompileResult | null
   toolKeys: { biber?: string; bibtex?: string; makeindex?: string }
   lastUsed: number
+  /** Bumped whenever the sources change or the project compiles (background work checks it). */
+  version: number
 }
 
 let pipeline: any = null
@@ -57,12 +60,18 @@ let memHeader: Uint8Array | null = null
 const ctanPackages = new Map<string, Promise<TarEntryLike[]>>()
 type TarEntryLike = { path: string; bytes: Uint8Array }
 const projects = new Map<string, ProjectState>()
+/** Requests being handled, and when the last one ended: background work (preamble formats) waits for idle time. */
+let inFlight = 0
+let lastRequestEnd = 0
+/** Names asked of the package server while a preamble dump runs (files the preamble looked for and didn't find). */
+let lookupRecord: Set<string> | null = null
 
 const post = (msg: FromWorker, transfer: Transferable[] = []) => self.postMessage(msg, transfer)
 const enc = new TextEncoder()
 const dec = new TextDecoder()
 
 self.onmessage = async ({ data }: MessageEvent<ToWorker>) => {
+  inFlight++
   try {
     if (data.type === 'init') {
       fontIndexUrl = data.fontIndexUrl
@@ -106,8 +115,56 @@ self.onmessage = async ({ data }: MessageEvent<ToWorker>) => {
     }
   } catch (err: any) {
     post({ type: 'error', id: (data as any).id, message: String(err?.stack ?? err) })
+  } finally {
+    inFlight--
+    lastRequestEnd = performance.now()
   }
 }
+
+/** Runs one TeX Live program in the current directory. A crashed run leaves the WASM memory broken for every later
+ *  run, so the memory is restored before the error goes on. */
+function runProgram(cmd: string[], logPath: string) {
+  memHeader ??= Module.HEAPU8.slice(0, pipeline.mem_header_size)
+  const logs: any[] = []
+  try {
+    pipeline._run_cmd(Module, Module.FS, cmd, [], 'silent', logPath, `${JOB}.blg`, `${JOB}.aux`, `${JOB}.bbl`, memHeader, logs)
+  } catch (err) {
+    Module.HEAPU8.fill(0)
+    Module.HEAPU8.set(memHeader)
+    throw err
+  }
+  return logs[0]
+}
+
+const formats = new FormatCache({
+  get FS() { return Module.FS },
+  run: (cmd, logPath) => { runProgram(cmd, logPath) },
+  get baseFormat() { return pipeline.fmt.pdftex as string },
+  get sideFiles() { return [pipeline.missfontlog as string] },
+  settings: () => settings,
+  recordLookups: () => {
+    // busytex answers names it already knows are missing without asking: forget them for the dump, so every
+    // lookup the preamble makes is recorded, then put them back
+    Module.kpse_remote_clear()
+    const names = new Set<string>()
+    lookupRecord = names
+    return () => {
+      lookupRecord = null
+      if (misses.size) Module.kpse_remote_register_misses([...misses.keys()])
+      return names
+    }
+  },
+  sessionFiles: () => [...[...ctanPackages.keys()].map(p => `ctan:${p}`), ...[...askAnyway].map(n => `ask:${n}`)],
+  version: id => projects.get(id)?.version ?? -1,
+  idle: ms => inFlight === 0 && performance.now() - lastRequestEnd >= ms,
+  listFiles: dir => listFiles(dir),
+  mkdirP: dir => mkdirP(dir),
+  rmTree: dir => rmTree(dir),
+  idbGet: key => idbGet(key),
+  idbPut: (key, value) => idbPut(key, value),
+  idbDelete: key => idbDelete(key),
+  print: text => post({ type: 'print', text }),
+})
 
 /** Engine files shipped in parts (scripts/build.mjs, engine.json maxAssetMB) are joined again on the fly: a fetch of
  *  the file streams its parts one after the other. Without a parts list (the engine tests use the vendor folder)
@@ -172,7 +229,7 @@ async function init(basePath: string, bundles: string[], remoteEndpoint: string,
 function state(projectId: string): ProjectState {
   let st = projects.get(projectId)
   if (!st) {
-    st = { sources: new Map(), rawSources: new Map(), dirty: true, lastKey: null, lastResult: null, toolKeys: {}, lastUsed: 0 }
+    st = { sources: new Map(), rawSources: new Map(), dirty: true, lastKey: null, lastResult: null, toolKeys: {}, lastUsed: 0, version: 0 }
     projects.set(projectId, st)
   }
   return st
@@ -202,6 +259,7 @@ async function sync(msg: SyncMessage) {
     st.sources.delete(path)
     st.rawSources.delete(path)
     st.dirty = true
+    st.version++
   }
   for (const { path, content } of msg.writes) {
     const bytes = typeof content === 'string' ? enc.encode(content) : content
@@ -213,6 +271,7 @@ async function sync(msg: SyncMessage) {
     st.sources.set(path, hash)
     st.rawSources.set(path, bytes)
     st.dirty = true
+    st.version++
   }
   // Same sources as when the saved build was made: its result is still valid (PDF right away, no TeX run).
   if (saved?.result && sameSources(st.sources, saved.sources)) {
@@ -232,6 +291,7 @@ function evictIfNeeded(keep: string) {
     Module.FS.chdir('/')
     rmTree(projectDir(id))
     projects.delete(id)
+    formats.evict(id)
   }
 }
 
@@ -258,6 +318,8 @@ function clear(projectId: string) {
   st.toolKeys = {}
   st.lastResult = null
   st.dirty = true
+  st.version++
+  formats.clear(projectId).catch(e => post({ type: 'print', text: `clearing the preamble format failed: ${e}` }))
 }
 
 async function compile(msg: CompileMessage): Promise<CompileResult> {
@@ -284,19 +346,42 @@ async function compile(msg: CompileMessage): Promise<CompileResult> {
   for (const ext of ['pdf', 'xdv', 'synctex.gz', 'log']) if (FS.analyzePath(out(ext)).exists) FS.unlink(out(ext))
   FS.chdir(outDir)
 
-  memHeader ??= Module.HEAPU8.slice(0, pipeline.mem_header_size)
-  const header = memHeader
   skipped.clear()
   const passes: string[] = []
-  const run = (cmd: string[], isBibtex = false) => {
+  const run = (cmd: string[]) => {
     passes.push(cmd[0])
     post({ type: 'progress', text: cmd[0].includes('latex') ? `TeX pass ${passes.filter(p => p.includes('latex')).length}` : `running ${cmd[0]}` })
-    const logs: any[] = []
-    pipeline._run_cmd(Module, FS, cmd, [], 'silent', `${JOB}.log`, `${JOB}.blg`, `${JOB}.aux`, `${JOB}.bbl`, header, logs)
-    return logs[0]
+    return runProgram(cmd, `${JOB}.log`)
   }
 
   const texCmd = buildTexCommand(msg)
+  const ctx: CompileContext = {
+    projectId: msg.projectId, root, main: msg.main, outDir, compiler: msg.compiler, draft: msg.draft,
+    sources: [...st.sources.keys()], rawMain: st.rawSources.get(msg.main)!, command: fmt => buildTexCommand(msg, fmt),
+  }
+  let usedFormat = false
+  let converged = false
+  const readBytes = (p: string): Uint8Array | null => (FS.analyzePath(p).exists ? FS.readFile(p) : null)
+  /** One TeX pass: with the cached preamble when it's usable and the pass checks out, else the normal way. */
+  const texPass = async () => {
+    const fmt = await formats.usable(ctx)
+    if (!fmt) { run(texCmd); return }
+    let outcome: { log: string } | { suspect: string } | null = null
+    try {
+      run(ctx.command(fmt))
+      outcome = await formats.afterCachedPass(ctx, readText(out('log')), readBytes(out('pdf')))
+    } catch (err) {
+      await formats.crashed(ctx, err)
+    }
+    if (outcome && 'log' in outcome) {
+      FS.writeFile(out('log'), outcome.log) // the spliced log, as a normal pass writes it
+      usedFormat = true
+      return
+    }
+    passes.pop()
+    run(texCmd)
+    if (outcome) await formats.judge(ctx, outcome.suspect, readText(out('log')), readBytes(out('pdf')))
+  }
   let halted = false
   let fonts: string[] = []
   const triedFonts = new Set<string>()
@@ -304,7 +389,7 @@ async function compile(msg: CompileMessage): Promise<CompileResult> {
   let retriedCapacity = false
   for (let pass = 0; pass < settings.maxPasses; pass++) {
     const before = watchSnapshot(root)
-    run(texCmd)
+    await texPass()
     let log = readText(out('log'))
     // Right after fetching fonts/packages, a LuaTeX pass occasionally dies with "TeX capacity exceeded" in this
     // WASM build (not reproducible natively). Running the pass again succeeds; a repeat is a real error.
@@ -335,7 +420,7 @@ async function compile(msg: CompileMessage): Promise<CompileResult> {
       break
     }
     const ranTool = await runToolsIfNeeded(st, root, outDir, run)
-    if (!ranTool && sameSnapshot(before, watchSnapshot(root))) break
+    if (!ranTool && sameSnapshot(before, watchSnapshot(root))) { converged = true; break }
   }
   if (msg.compiler === 'xelatex' && !halted && FS.analyzePath(out('xdv')).exists) {
     run(['xdvipdfmx', '-o', `${JOB}.pdf`, `${JOB}.xdv`])
@@ -354,7 +439,10 @@ async function compile(msg: CompileMessage): Promise<CompileResult> {
   const errors = countErrors(finalLog)
   const packages = missingPackages(missingFiles(finalLog), st.sources.keys())
   const status = halted ? 'stopped-on-first-error' : files[`${JOB}.pdf`] ? 'success' : 'failure'
-  const result: CompileResult = { status, files, passes, errors, ms: performance.now() - t0, cached: false, outputDir: outDirRel, projectRoot: root, missingFonts: fonts, missingPackages: packages, needsShellEscape: needsShellEscape(finalLog) }
+  const preamble = msg.compiler !== 'pdflatex' || !settings.preambleCache ? undefined : usedFormat ? 'used' : formats.note(msg.projectId)
+  const result: CompileResult = { status, files, passes, errors, ms: performance.now() - t0, cached: false, outputDir: outDirRel, projectRoot: root, missingFonts: fonts, missingPackages: packages, needsShellEscape: needsShellEscape(finalLog), ...(preamble ? { preamble } : {}) }
+  st.version++
+  formats.afterCompile(ctx, { success: status === 'success', converged, stopOnFirstError: msg.stopOnFirstError, usedFormat })
   st.dirty = false
   st.lastKey = optionsKey
   st.lastResult = { ...result, files: cloneFiles(files) }
@@ -436,6 +524,7 @@ function skipLookupsOutsideTexlive() {
       ;(super.open as any)(method, url, ...rest)
     }
     send(body?: any) {
+      if (this.#key && lookupRecord) lookupRecord.add(this.#key.slice(this.#key.indexOf('/') + 1))
       if (this.#skip) { skipped.add(this.#key!.slice(this.#key!.indexOf('/') + 1)); return }
       super.send(body)
       if (this.#key && super.status === 404) { misses.set(this.#key, Date.now()); missesChanged = true }
@@ -722,13 +811,14 @@ async function cached(key: string, load: () => Promise<ArrayBuffer | null>): Pro
   return value
 }
 
-function buildTexCommand(msg: CompileMessage): string[] {
+/** The TeX command for a compile pass; fmtPath: a cached preamble format instead of the base one (pdfLaTeX). */
+function buildTexCommand(msg: CompileMessage, fmtPath?: string): string[] {
   const fmt = pipeline.fmt
   const common = ['-synctex=1', '--no-shell-escape', '--interaction=batchmode', `-jobname=${JOB}`]
   if (msg.stopOnFirstError) common.push('--halt-on-error')
   const main = msg.main.slice(msg.main.lastIndexOf('/') + 1)
   switch (msg.compiler) {
-    case 'pdflatex': return ['pdflatex', ...common, '--output-format=pdf', '--fmt', fmt.pdftex, main]
+    case 'pdflatex': return ['pdflatex', ...common, '--output-format=pdf', '--fmt', fmtPath ?? fmt.pdftex, main]
     case 'xelatex': return ['xelatex', ...common, '--no-pdf', '--fmt', fmt.xetex, main]
     case 'lualatex': return ['luahblatex', ...common, '--output-format=pdf', '--fmt', fmt.luahbtex, '--nosocket', main]
   }

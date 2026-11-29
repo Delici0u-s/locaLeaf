@@ -38,6 +38,12 @@
     "persistBuildMB": 40,
     "persistBuildProjects": 20,
     "rememberMissesDays": 7,
+    "preambleCache": true,
+    "$preambleCache": "pdfLaTeX: the preamble is compiled once into a format (in the background, when the engine is idle) and each TeX pass starts from it: 15–60 % faster passes. A format is used only after one pass with it reproduced a normal compile exactly (PDF, log, generated files, SyncTeX); anything it can't keep, it refuses. XeLaTeX and LuaLaTeX can't use it.",
+    "preambleCacheIdleMs": 1500,
+    "preambleCacheMaxMB": 32,
+    "preambleCacheProjects": 10,
+    "$preambleCacheProjects": "How many projects' preamble formats are kept across browser restarts (IndexedDB, 3–8 MB each). 0 = none.",
     "$rememberMissesDays": "The package server's 'not found' answers are remembered this long (across browser restarts), so later sessions don't ask again: each question holds up the TeX run. 0 = off.",
     "$persistBuildMB": "Per project: the last build's generated files (and its PDF if it fits) kept across engine restarts, so the first compile is incremental (or instant when nothing changed). 0 = off."
   },
