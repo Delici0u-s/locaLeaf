@@ -3,8 +3,9 @@
 ## Next release (0.2.0)
 
 - [ ] Performance: measure where compile time goes (engine, WASM runtime, page), fix the biggest costs, update
-  `docs/BENCHMARKS.md`.
-- [ ] Root cause of "TeX capacity exceeded" (below), time-boxed.
+  `docs/BENCHMARKS.md`. Done so far: package-server lookups (skip files TeX Live lacks, remember misses), memory
+  snapshot once (`dev/perf/profile.mjs` measures). Open: cached preamble format for pdfLaTeX (asked the author).
+- [x] Root cause of "TeX capacity exceeded" (below), time-boxed: not reproducible any more; the retry logs it now.
 - [ ] Firefox support (see "Possible later"): spike first, then decide.
 - [ ] Before releasing: re-record the README GIF (`docs/media/race.gif`) with overleaf.com as the server side
   instead of a self-hosted server (done by the author).
@@ -38,7 +39,10 @@
 - [x] `minted` / shell-escape: detected (errors + shell-escape messages) and compiled on the server
   (`serverOnShellEscape`); engine test case.
 - [ ] Root cause of the intermittent "TeX capacity exceeded" after fetching fonts (worked around by a retry;
-  not reproducible natively, so likely inside the WASM build's memory restore between runs).
+  not reproducible natively). Seen once (2026-11-23): Awesome-CV, LuaLaTeX, `token memory size=1144653`, right after
+  its fonts came from CTAN (sourcesans, 1741 files). Not reproduced on 2026-11-29 in 19 fresh-profile runs (Fira
+  Sans ×10, Awesome-CV ×6 via the package server, ×3 via CTAN only). The retry now logs the error's context
+  ("TeX capacity exceeded, running the pass again: …"); look there when it shows up again.
 
 - [x] Intermittent rename failure in the extremes test: the logged mirror paths showed the file really was
   renamed to "umbenannt.tex.tex": a test timing bug (Ctrl+A before the rename box had focus), not LocaLeaf.
