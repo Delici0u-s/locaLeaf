@@ -247,6 +247,10 @@ async function raceServer(state: LocalRun, input: RequestInfo | URL, init: Reque
   const signal = init?.signal ? AbortSignal.any([init.signal, controller.signal]) : controller.signal
   const res = await originalFetch(input, { ...init, signal })
   if (!res.ok) throw new Error(`the server answered ${res.status}`)
+  // Only a finished PDF counts as the server winning. Answers like "compile-in-progress" or
+  // "too-recently-compiled" (a 200 with no output) would otherwise beat the local PDF and show only that message.
+  const status = (await res.clone().json().catch(() => null))?.status
+  if (status !== 'success') throw new Error(`the server answered "${status ?? 'no status'}"`)
   return res
 }
 

@@ -71,6 +71,19 @@ try {
   await page2.goto(`${OVERLEAF_URL}/project/${projectId}`)
   const third = await h.waitFor('the compile on load', () => logs2.find(l => /\[localeaf\].*(compiled .* locally|the server was first|local compile failed)/.test(l)))
   await check('a warm engine wins within the head start: no server compile', /locally: success/.test(third) && serverCompiles.length === before2 && !logs2.some(l => /on the server too/.test(l)), third)
+
+  h.step('a cold tab whose server answers "compile-in-progress" (no PDF)')
+  const setup2 = await context.newPage()
+  const busyId = await uploadProject(setup2, dir, `e2e-race-busy-${Date.now()}`)
+  await setup2.close()
+  const busy = { status: 'compile-in-progress', outputFiles: [], pdfCachingMinChunkSize: 0, validationProblems: null }
+  await context.route(new RegExp(`/project/${busyId}/compile(\\?|$)`), r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(busy) }))
+  const page3 = await context.newPage()
+  const logs3 = h.track('editor-busy', page3)
+  await page3.goto(`${OVERLEAF_URL}/project/${busyId}`)
+  const fourth = await h.waitFor('the compile on load', () => logs3.find(l => /\[localeaf\].*(compiled .* locally|the server was first|local compile failed)/.test(l)))
+  await check('a server answer without a PDF doesn\'t win the race', /locally: success/.test(fourth) && logs3.some(l => /on the server too/.test(l)), fourth)
+  await check('the local PDF is shown', await pdfHas(page3, 'SLOWDONE'))
   await sw.evaluate(() => chrome.storage.local.remove('settings'))
 } catch (e) {
   await check('test ran to the end', false, String(e?.stack ?? e).slice(0, 800))
