@@ -2,6 +2,7 @@
 // Overleaf's own UI then shows the PDF, log, error markers and SyncTeX as if the server had compiled.
 import type { CompileOptions, CompileResult, Compiler } from '../engine/protocol'
 import type { CompileReply, HelloReply } from '../shared/messages'
+import { OFF_HERE } from '../shared/messages'
 import type { Settings } from '../shared/settings'
 import { ext, getMeta, onProgress, onSettings, whenDomReady } from './bridge'
 import { beginStatus, configureStatus, finishStatus, previewStatus, updateStatus } from './status'
@@ -113,7 +114,14 @@ async function start() {
     return
   }
   projectId = id
-  const hello = await ext<HelloReply>({ type: 'hello', projectId })
+  let hello: HelloReply
+  try {
+    hello = await ext<HelloReply>({ type: 'hello', projectId })
+  } catch (e: any) {
+    if (e?.message !== OFF_HERE) throw e
+    log(`${OFF_HERE}: nothing to do`)
+    return
+  }
   settings = hello.settings
   mode = hello.mode
   configureStatus(settings, savePosition)

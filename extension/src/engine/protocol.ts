@@ -40,6 +40,8 @@ export interface InitMessage {
   fontIndexUrl: string
   /** URL of config/texlive-files.json.gz (file → TeX Live package) in the extension. */
   texliveIndexUrl: string
+  /** List of engine files shipped in parts, in basePath (config/engine.json assetParts); absent: none are. */
+  partsFile?: string
   /** CTAN mirror root (…/systems/texlive/tlnet/archive/ is below it). */
   ctanMirror: string
   settings: EngineSettings

@@ -1,8 +1,9 @@
 // Content script (isolated world): bridges the page shim and the extension.
 // Page ⇄ here: window.postMessage (structured clone). Here ⇄ offscreen engine: runtime port (JSON, base64).
 import { fromBase64, toWire, wireSize } from '../shared/bytes'
-import { ENGINE_PORT, EXT_CHANNEL, PAGE_CHANNEL, type CompileReply, type EngineReply, type EngineRequest, type HelloReply, type PageRequest, type SyncPayload, type WireSync } from '../shared/messages'
+import { ENGINE_PORT, EXT_CHANNEL, OFF_HERE, PAGE_CHANNEL, type CompileReply, type EngineReply, type EngineRequest, type HelloReply, type PageRequest, type SyncPayload, type WireSync } from '../shared/messages'
 import { getStored, mergeSettings, type Settings } from '../shared/settings'
+import { isEnabled } from '../shared/sites'
 import engineConfig from '../../../config/engine.json'
 
 let port: chrome.runtime.Port | null = null
@@ -69,6 +70,8 @@ async function settings() {
 async function handle(req: PageRequest): Promise<unknown> {
   switch (req.type) {
     case 'hello': {
+      // match patterns can't name a port (Firefox), so this may run on another port of an enabled host
+      if (!isEnabled(location.origin, await getStored('origins'))) throw new Error(OFF_HERE)
       const modes = await getStored('projectModes')
       enginePort().catch(() => undefined) // start the engine early: it takes a few seconds
       return { settings: await settings(), mode: modes[req.projectId] ?? 'local', texliveYear: engineConfig.texliveYear } satisfies HelloReply

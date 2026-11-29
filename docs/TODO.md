@@ -6,7 +6,10 @@
   `docs/BENCHMARKS.md`. Done so far: package-server lookups (skip files TeX Live lacks, remember misses), memory
   snapshot once (`dev/perf/profile.mjs` measures). Open: cached preamble format for pdfLaTeX (asked the author).
 - [x] Root cause of "TeX capacity exceeded" (below), time-boxed: not reproducible any more; the retry logs it now.
-- [ ] Firefox support (see "Possible later"): spike done (feasible), waiting for the author's decision.
+- [x] Firefox support: `npm run build:firefox`, `npm run package` makes `localeaf-firefox-<version>.zip`,
+  `npm run test:e2e:firefox`. addons-linter: 0 errors (the bundle ships in 64 MB parts: AMO refuses files over 100 MB).
+- [ ] Before releasing: sign the Firefox zip on addons.mozilla.org (unlisted, `web-ext sign --channel=unlisted`, needs
+  the author's AMO API key) and attach the signed `.xpi` to the release as `localeaf-firefox-<version>.xpi`.
 - [ ] Before releasing: re-record the README GIF (`docs/media/race.gif`) with overleaf.com as the server side
   instead of a self-hosted server (done by the author).
 
@@ -82,4 +85,7 @@
     busy worker (a 90 s compile was cut off at 30 s). An extension API call every 10 s from the background
     (or a ping from the tab) keeps it alive for the whole compile. Plan: keep alive while tabs are connected,
     then the same idle shutdown as the offscreen document.
-  - To check while building: release zip size against AMO's upload limit (zip is ~190 MB).
+  - To check while building: release zip size against AMO's upload limit (zip is ~190 MB). Done: 183 MB zip, under
+    the 200 MB limit; files over 100 MB are split. Two Firefox differences found on the way: match patterns and
+    host permissions with a port don't match in Firefox (patterns now name no port, the content script checks the
+    exact origin), and background listeners must be registered when the page starts.

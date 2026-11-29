@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Firefox support (128 or newer): the same extension, with the engine in Firefox's background page.
+- Faster first compiles: the engine no longer asks the package server for files TeX Live doesn't have, and
+  remembers the server's "not found" answers for a week (setting), so a new browser session doesn't ask again.
+  Beamer example: 11.0 → 9.7 s, and 7.3 s with no network requests after a browser restart.
+- Every compile is about 80 ms faster (the engine's memory snapshot is taken once).
+
 ## 0.1.0 (2026-11-24)
 
 First release.

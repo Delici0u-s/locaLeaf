@@ -1,22 +1,28 @@
-// Builds a clean release (no localeaf.local.json sites, no dev origins) and zips it:
-// release/localeaf-<version>.zip, with LICENSE and THIRD_PARTY.md. Install: unzip, then "Load unpacked" on the folder.
+// Builds clean releases (no localeaf.local.json sites, no dev origins) and zips them, with LICENSE and
+// THIRD_PARTY.md: release/localeaf-<version>.zip (Chromium: unzip, then "Load unpacked" on the folder) and
+// release/localeaf-firefox-<version>.zip (Firefox: signed by addons.mozilla.org before it installs permanently).
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdirSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROOT, readJson } from './lib.mjs'
 
 const version = readJson('package.json').version
-const dir = 'dist-release'
-execFileSync(process.execPath, [join(ROOT, 'scripts/build.mjs')], {
-  stdio: 'inherit',
-  // a release must not carry anyone's server address: ignore localeaf.local.json
-  env: { ...process.env, OLR_DIST_DIR: dir, LOCALEAF_SITES: '', LOCALEAF_ANY_SITE: '0' },
-})
-// the license and third-party notices travel with the program (AGPL-3.0)
-copyFileSync(join(ROOT, 'LICENSE'), join(ROOT, dir, 'LICENSE'))
-copyFileSync(join(ROOT, 'docs/THIRD_PARTY.md'), join(ROOT, dir, 'THIRD_PARTY.md'))
+const TARGETS = [
+  { browser: 'chromium', dir: 'dist-release', zip: `localeaf-${version}.zip` },
+  { browser: 'firefox', dir: 'dist-release-firefox', zip: `localeaf-firefox-${version}.zip` },
+]
 mkdirSync(join(ROOT, 'release'), { recursive: true })
-const zip = join(ROOT, 'release', `localeaf-${version}.zip`)
-rmSync(zip, { force: true })
-execFileSync('zip', ['-q', '-r', '-X', zip, '.', '-x', '*.map'], { cwd: join(ROOT, dir) })
-console.log(`release: ${zip}`)
+for (const t of TARGETS) {
+  execFileSync(process.execPath, [join(ROOT, 'scripts/build.mjs')], {
+    stdio: 'inherit',
+    // a release must not carry anyone's server address: ignore localeaf.local.json
+    env: { ...process.env, LOCALEAF_BROWSER: t.browser, OLR_DIST_DIR: t.dir, LOCALEAF_SITES: '', LOCALEAF_ANY_SITE: '0' },
+  })
+  // the license and third-party notices travel with the program (AGPL-3.0)
+  copyFileSync(join(ROOT, 'LICENSE'), join(ROOT, t.dir, 'LICENSE'))
+  copyFileSync(join(ROOT, 'docs/THIRD_PARTY.md'), join(ROOT, t.dir, 'THIRD_PARTY.md'))
+  const zip = join(ROOT, 'release', t.zip)
+  rmSync(zip, { force: true })
+  execFileSync('zip', ['-q', '-r', '-X', zip, '.', '-x', '*.map'], { cwd: join(ROOT, t.dir) })
+  console.log(`release (${t.browser}): ${zip} (${(statSync(zip).size / 1048576).toFixed(0)} MB)`)
+}

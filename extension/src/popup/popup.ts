@@ -1,6 +1,7 @@
 // Popup: switch LocaLeaf on/off for the current site, pick local/server compiling for the project,
 // show compile statistics and engine state, and edit settings (grouped and labelled from
 // config/settings.ui.json; anything not described there appears under "Advanced").
+import { BUILTIN_SITES, hostPermissions } from '../shared/sites'
 import ui from '../../../config/settings.ui.json'
 import { DEFAULT_SETTINGS, getStored, mergeSettings, type CompileStats, type ProjectMode } from '../shared/settings'
 import { lastKey, liveKey, type LastCompile, type LiveStatus } from '../shared/messages'
@@ -36,9 +37,9 @@ async function main() {
   await renderSettings()
 }
 
-/** True if the extension can access these origins, asking the browser only when it can't yet. */
+/** True if the extension can access these origins; the browser asks only when it can't yet. Call it first thing in
+ *  a click handler: Firefox refuses the request after an await (it must come from the user's input). */
 async function ensureAccess(origins: string[]): Promise<boolean> {
-  if (await chrome.permissions.contains({ origins })) return true
   try {
     return await chrome.permissions.request({ origins })
   } catch {
@@ -47,10 +48,7 @@ async function ensureAccess(origins: string[]): Promise<boolean> {
 }
 
 /** Sites granted in the manifest at build time (localeaf.local.json "sites"): always on, no prompt needed. */
-function builtInSites(): string[] {
-  const matches = (chrome.runtime.getManifest().content_scripts ?? []).flatMap(c => c.matches ?? [])
-  return [...new Set(matches.map(m => m.replace(/\/project\/\*$/, '')))]
-}
+const builtInSites = () => BUILTIN_SITES
 
 function engineStatus(): Promise<{ state?: string; epoch?: number; error?: string } | undefined> {
   return chrome.runtime.sendMessage({ type: 'engineStatus' }).catch(() => undefined)
@@ -91,10 +89,10 @@ async function renderSite(origin: string | null, enabled: boolean, builtIn: bool
     h('h2', {}, 'This site'),
     h('div', { class: 'switch-row' }, h('div', { class: 'what' }, h('strong', {}, host), note), h('label', { class: 'switch' }, input, h('span'))),
   )
+  const mirror = new URL(mergeSettings(await getStored('settings')).ctanMirror).origin
   input.onchange = async () => {
     if (input.checked) {
-      const mirror = new URL(mergeSettings(await getStored('settings')).ctanMirror).origin
-      if (!(await ensureAccess([`${origin}/*`, `${mirror}/*`]))) {
+      if (!(await ensureAccess(hostPermissions([origin, mirror])))) {
         input.checked = false
         el.append(h('p', { class: 'warn' }, `The browser didn't grant access to ${host}. Some browsers (Brave) never show the prompt: put "anySite": true or this site into localeaf.local.json, run npm run build and reload LocaLeaf.`))
         return
@@ -112,12 +110,12 @@ async function renderSite(origin: string | null, enabled: boolean, builtIn: bool
 /** Without access to the CTAN mirror, packages the bundle lacks make projects compile on the server. */
 async function renderMirrorAccess(el: HTMLElement) {
   const mirror = new URL(mergeSettings(await getStored('settings')).ctanMirror).origin
-  if (await chrome.permissions.contains({ origins: [`${mirror}/*`] })) return
+  if (await chrome.permissions.contains({ origins: hostPermissions([mirror]) })) return
   const button = h('button', { type: 'button' }, 'Allow access to the mirror')
   const text = h('span', {}, `No access to the CTAN mirror ${new URL(mirror).host}: projects needing packages outside the built-in bundle compile on the server.`)
   const warn = h('div', { class: 'warn' }, text, h('br'), button)
   button.onclick = async () => {
-    if (await ensureAccess([`${mirror}/*`])) warn.remove()
+    if (await ensureAccess(hostPermissions([mirror]))) warn.remove()
     else text.textContent = `The browser didn't grant access to ${mirror} (see localeaf.local.json in the README).`
   }
   el.append(warn)

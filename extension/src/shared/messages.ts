@@ -33,6 +33,9 @@ export const liveKey = (tabId: number) => `live:${tabId}`
 export interface LastCompile { where: 'local' | 'server'; detail: string }
 export const lastKey = (tabId: number) => `last:${tabId}`
 
+/** The hello request's error when LocaLeaf isn't enabled for the page's exact origin. */
+export const OFF_HERE = 'LocaLeaf is off for this site'
+
 export interface HelloReply {
   settings: Settings
   mode: ProjectMode

@@ -11,6 +11,8 @@ declare const self: {
   importScripts(...urls: string[]): void
   postMessage(msg: unknown, transfer?: Transferable[]): void
   onmessage: ((e: MessageEvent<ToWorker>) => void) | null
+  fetch: typeof fetch
+  location: { href: string }
 }
 
 const PROJECTS_ROOT = '/home/web_user/olr'
@@ -66,7 +68,7 @@ self.onmessage = async ({ data }: MessageEvent<ToWorker>) => {
       fontIndexUrl = data.fontIndexUrl
       texliveIndexUrl = data.texliveIndexUrl
       ctanMirror = data.ctanMirror
-      await init(data.basePath, data.bundles, data.remoteEndpoint, data.settings)
+      await init(data.basePath, data.bundles, data.remoteEndpoint, data.settings, data.partsFile)
     }
     else if (data.type === 'sync') await sync(data)
     else if (data.type === 'compile') {
@@ -107,10 +109,38 @@ self.onmessage = async ({ data }: MessageEvent<ToWorker>) => {
   }
 }
 
-async function init(basePath: string, bundles: string[], remoteEndpoint: string, s: EngineSettings) {
+/** Engine files shipped in parts (scripts/build.mjs, engine.json maxAssetMB) are joined again on the fly: a fetch of
+ *  the file streams its parts one after the other. Without a parts list (the engine tests use the vendor folder)
+ *  nothing changes. */
+async function joinSplitAssets(basePath: string, partsFile: string | undefined) {
+  if (!partsFile) return
+  const res = await fetch(`${basePath}/${partsFile}`).catch(() => null)
+  const parts: Record<string, { count: number; size: number }> = res?.ok ? await res.json() : {}
+  if (!Object.keys(parts).length) return
+  const plainFetch = self.fetch.bind(self)
+  self.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : String(input), self.location.href)
+    const name = decodeURIComponent(url.pathname.slice(url.pathname.lastIndexOf('/') + 1))
+    const split = url.href.startsWith(new URL(basePath + '/', self.location.href).href) ? parts[name] : undefined
+    if (!split) return plainFetch(input, init)
+    let i = 0
+    const body = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        if (i === split.count) { controller.close(); return }
+        const part = await plainFetch(`${url.href}.part${i++}`, init)
+        if (!part.ok) throw new Error(`${part.status}: ${part.url}`)
+        controller.enqueue(new Uint8Array(await part.arrayBuffer()))
+      },
+    })
+    return Promise.resolve(new Response(body, { headers: { 'Content-Length': String(split.size) } }))
+  }
+}
+
+async function init(basePath: string, bundles: string[], remoteEndpoint: string, s: EngineSettings, partsFile?: string) {
   settings = s
   const url = (name: string) => `${basePath}/${name}`
   skipLookupsOutsideTexlive()
+  await joinSplitAssets(basePath, partsFile)
   const index = loadTexliveIndex() // in parallel with the engine start
   self.importScripts(url('busytex_biber.js'), url('busytex_pipeline.js'))
   const BusytexPipeline = self.BusytexPipeline

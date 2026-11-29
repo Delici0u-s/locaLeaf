@@ -1,0 +1,6 @@
+{
+  "$comment": "Firefox build (LOCALEAF_BROWSER=firefox). geckoId is the add-on's permanent ID on addons.mozilla.org: never change it after the first signed release. strictMinVersion: content scripts in the page's world (registerContentScripts world MAIN) need Firefox 128.",
+  "geckoId": "localeaf@delici0u-s.github.io",
+  "strictMinVersion": "128.0",
+  "esbuildTarget": "firefox128"
+}

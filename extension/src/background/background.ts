@@ -1,6 +1,9 @@
-// Background service worker: offscreen engine lifecycle, per-origin script registration, badge.
+// Background: engine lifecycle, per-origin script registration, badge. Chromium: a service worker that opens the
+// offscreen document for the engine. Firefox (no offscreen documents): a background page that runs the engine itself.
+import { listenForEngineRequests, shutdownEngineHost, startEngineHost } from '../offscreen/host'
 import { EMPTY_STATS, STORAGE_KEYS, getStored, mergeSettings, type CompileStats } from '../shared/settings'
 import { lastKey, liveKey, type BackgroundRequest, type LastCompile, type LiveState } from '../shared/messages'
+import { BUILTIN_SITES, scriptMatches } from '../shared/sites'
 import engineConfig from '../../../config/engine.json'
 
 const OFFSCREEN_URL = 'offscreen.html'
@@ -14,7 +17,30 @@ async function hasOffscreen(): Promise<boolean> {
   return contexts.length > 0
 }
 
+/** Where the engine runs: Chromium's offscreen document, or (Firefox) this background page. */
+const HOSTS_ENGINE_HERE = typeof chrome.offscreen === 'undefined'
+let engineHere = false
+if (HOSTS_ENGINE_HERE) listenForEngineRequests()
+/** Firefox suspends a background page after 30 s without events, also in the middle of a compile; an extension
+ *  API call resets that timer. Kept up while the engine is needed (tabs connected, or the idle wait runs). */
+const KEEP_ALIVE_MS = 10_000
+let keepAlive: ReturnType<typeof setInterval> | undefined
+function setNeeded(needed: boolean) {
+  clearInterval(keepAlive)
+  keepAlive = needed ? setInterval(() => chrome.runtime.getPlatformInfo(), KEEP_ALIVE_MS) : undefined
+}
+
 async function ensureEngine(): Promise<void> {
+  if (HOSTS_ENGINE_HERE) {
+    if (engineHere) return
+    engineHere = true
+    startEngineHost({
+      config: await engineConfigForOffscreen(),
+      onIdle: () => { engineHere = false; shutdownEngineHost() },
+      onNeeded: setNeeded,
+    })
+    return
+  }
   if (await hasOffscreen()) {
     // Chrome stops this service worker when idle while the engine document keeps running; a restarted worker
     // must not wait for a "ready" message that was sent long ago. Ask the engine directly instead.
@@ -51,6 +77,7 @@ async function engineConfigForOffscreen() {
     ctanMirror: settings.ctanMirror,
     basePath: chrome.runtime.getURL('busytex').replace(/\/$/, ''),
     bundles: engineConfig.bundles,
+    partsFile: engineConfig.assetParts,
     remoteEndpoint: settings.remoteEndpoint,
     engine: settings.engine,
   }
@@ -58,17 +85,13 @@ async function engineConfigForOffscreen() {
 
 // ---- page scripts on the Overleaf origins the user enabled ----
 
-export function matchesFor(origins: string[]): string[] {
-  return origins.map(o => `${o.replace(/\/$/, '')}/project/*`)
-}
-
 async function registerScripts() {
-  const origins = await getStored('origins')
+  const origins = [...await getStored('origins'), ...BUILTIN_SITES]
   const existing = (await chrome.scripting.getRegisteredContentScripts()).map(s => s.id)
   const stale = Object.values(SCRIPT_IDS).filter(id => existing.includes(id))
   if (stale.length) await chrome.scripting.unregisterContentScripts({ ids: stale })
   if (!origins.length) return
-  const matches = matchesFor(origins)
+  const matches = scriptMatches(origins)
   await chrome.scripting.registerContentScripts([
     { id: SCRIPT_IDS.page, matches, js: ['page.js'], runAt: 'document_start', world: 'MAIN', allFrames: false },
     { id: SCRIPT_IDS.content, matches, js: ['content.js'], runAt: 'document_start', allFrames: false },
@@ -153,6 +176,7 @@ chrome.runtime.onMessage.addListener((msg: BackgroundRequest, sender, sendRespon
       ensureEngine().then(() => sendResponse({ ok: true }), e => sendResponse({ ok: false, error: String(e) }))
       return true
     case 'closeEngine':
+      if (HOSTS_ENGINE_HERE) return false
       offscreenReady = null
       chrome.offscreen.closeDocument().catch(() => undefined)
       sendResponse({ ok: true })

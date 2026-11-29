@@ -15,6 +15,9 @@
   "bundles": [
     "texlive-recommended"
   ],
+  "maxAssetMB": 64,
+  "$maxAssetMB": "Engine files larger than this are shipped in parts (name.part0, name.part1, …, listed in busytex/parts.json) and joined again when the engine loads them: addons.mozilla.org refuses add-ons with a file over 100 MB.",
+  "assetParts": "parts.json",
   "texliveYear": 2026,
   "$texliveYear": "TeX Live release inside the engine bundle (shown when a project's server image uses another year)."
 }

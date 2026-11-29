@@ -17,3 +17,6 @@ release/
 dist-release/
 dist-media/
 dev/perf/.profiles/
+dist-firefox/
+dist-firefox-test/
+dist-release-firefox/

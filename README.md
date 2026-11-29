@@ -16,6 +16,8 @@ after about 23 s.*
 
 ## Install
 
+### Chrome, Brave, Edge and other Chromium browsers
+
 1. Download `localeaf-<version>.zip` (about 190 MB) from the
    [latest release](https://github.com/Delici0u-s/locaLeaf/releases/latest) and unzip it into a new, empty
    folder that you keep.
@@ -26,6 +28,12 @@ after about 23 s.*
 **Updating:** replace the files in the same folder, then click the reload button on LocaLeaf's card on the
 extension page. Keep the folder: a new folder counts as a new extension and starts without your settings and
 caches.
+
+### Firefox
+
+Needs Firefox 128 or newer. Download `localeaf-firefox-<version>.xpi` from the
+[latest release](https://github.com/Delici0u-s/locaLeaf/releases/latest) and open it in Firefox (drag it into
+a window, or *File → Open File*). Firefox asks whether to add LocaLeaf. Updates install the same way.
 
 ## Getting started
 
@@ -140,7 +148,8 @@ Needs Node.js 20+, `zip` and ImageMagick (`magick`).
 npm install
 npm run assets      # downloads the TeX engine and TeX Live bundle (~500 MB, once) into vendor/
 npm run build       # → dist/, load it with "Load unpacked"
-npm run package     # → release/localeaf-<version>.zip
+npm run build:firefox   # → dist-firefox/, load it in about:debugging → This Firefox → Load Temporary Add-on
+npm run package     # → release/localeaf-<version>.zip and localeaf-firefox-<version>.zip
 ```
 
 An optional `localeaf.local.json` (git-ignored) changes the build:
@@ -166,7 +175,9 @@ npm run test:all                                        # typecheck, unit, engin
 
 `npm run test:all` takes about 30 minutes. Single suites are listed in `package.json`. Every test has a hard
 deadline; on a failure, screenshots and console logs go to `test/.artifacts/`. The tests use Brave if it is
-installed (`OLR_TEST_BROWSER` overrides it, `OLR_TEST_HEADED=1` shows the window). In the browser console,
+installed (`OLR_TEST_BROWSER` overrides it, `OLR_TEST_HEADED=1` shows the window); `test:e2e:firefox` uses
+Firefox (`OLR_TEST_FIREFOX` overrides it) and `OLR_TEST_ENGINE=firefox npm run test:engine` runs the engine
+tests in Playwright's Firefox. In the browser console,
 `__localeaf.lastCompile()` shows the last local compile's status and log.
 
 Open items: [docs/TODO.md](docs/TODO.md). Changes per version: [docs/CHANGELOG.md](docs/CHANGELOG.md).
