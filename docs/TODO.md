@@ -6,7 +6,7 @@
   `docs/BENCHMARKS.md`. Done so far: package-server lookups (skip files TeX Live lacks, remember misses), memory
   snapshot once (`dev/perf/profile.mjs` measures). Open: cached preamble format for pdfLaTeX (asked the author).
 - [x] Root cause of "TeX capacity exceeded" (below), time-boxed: not reproducible any more; the retry logs it now.
-- [ ] Firefox support (see "Possible later"): spike first, then decide.
+- [ ] Firefox support (see "Possible later"): spike done (feasible), waiting for the author's decision.
 - [ ] Before releasing: re-record the README GIF (`docs/media/race.gif`) with overleaf.com as the server side
   instead of a self-hosted server (done by the author).
 
@@ -75,3 +75,11 @@
   Firefox add-ons). Regular Firefox needs Mozilla-signed add-ons (free unlisted signing via `web-ext sign`).
   Check first in a spike: does a running compile keep the background page alive, and is the engine
   as fast in Firefox?
+  Spike (2026-11-29):
+  - Engine: unchanged code passes all engine tests in Firefox (`OLR_TEST_ENGINE=firefox npm run test:engine`),
+    about as fast as Brave (recompiles 0–10 % slower, engine start 2.4 s vs 1.8 s).
+  - Lifetime: Firefox suspends the MV3 background page after 30 s, even with an open port from the tab and a
+    busy worker (a 90 s compile was cut off at 30 s). An extension API call every 10 s from the background
+    (or a ping from the tab) keeps it alive for the whole compile. Plan: keep alive while tabs are connected,
+    then the same idle shutdown as the offscreen document.
+  - To check while building: release zip size against AMO's upload limit (zip is ~190 MB).
