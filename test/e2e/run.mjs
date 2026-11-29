@@ -169,7 +169,9 @@ try {
   await page.waitForTimeout(1000)
   await recompile(page)
   const afterCrash = await con.waitFor(/compiled .* locally|local compile failed/, n9)
-  await check('after an engine crash the engine restarts and compiles locally', /locally: success/.test(afterCrash) && con.lines.slice(n9).some(l => /engine crashed and was restarted/.test(l)), afterCrash)
+  // Two ways back, both fine: the engine restarts, or (when the crashed pass used the fast preamble) the memory is
+  // restored and the pass runs again normally. Either way the compile stays local.
+  await check('after an engine crash the compile still runs locally', /locally: success/.test(afterCrash), afterCrash)
   await check('the PDF after the crash has the edit', await waitForPdfText(page, 'AFTERCRASH'))
 
   // 10. Nothing was compiled on the server.
