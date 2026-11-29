@@ -1,0 +1,15 @@
+{
+  "$comment": "What LocaLeaf relies on in Overleaf's editor page besides its HTTP and socket APIs (services/web/frontend/js). Used only to start a compile early (settings.earlyCompile); if Overleaf changes one of these, compiles still work, just without that head start.",
+  "compileButton": ".compile-button",
+  "$compileButton": "The Recompile button (features/pdf-preview/components/pdf-compile-button.tsx).",
+  "recompileEvent": "pdf:recompile",
+  "$recompileEvent": "Window event the editor's own shortcuts send to start a compile (features/pdf-preview/hooks/use-compile-triggers.ts).",
+  "compileKeys": { "ctrlKey": ["s", "S", "Enter", "."], "metaKey": ["s", "S", "Enter"] },
+  "$compileKeys": "Shortcuts that compile, by modifier, never with Shift or Alt (startCompileKeypress in use-compile-triggers.ts).",
+  "store": "overleaf.unstable.store",
+  "$store": "The value store Overleaf exposes for extensions (shared/context/ide-context.tsx), read with get(key).",
+  "editorViewKey": "editor.view",
+  "$editorViewKey": "The CodeMirror view of the open doc (features/ide-react/context/editor-view-context.tsx).",
+  "openDocKey": "editor.open_doc_id",
+  "$openDocKey": "The id of the doc open in the editor (features/ide-react/context/editor-open-doc-context.tsx)."
+}

@@ -11,6 +11,11 @@
   start from it, after a check that the result is identical to a normal compile. Thesis example: 2.8 → 1.4 s
   per pass. Details: [PREAMBLE.md](PREAMBLE.md).
 - A TeX run that crashes no longer leaves the engine broken until it restarts.
+- Compiling starts on the click: the editor's text is compiled while Overleaf still waits for the server to
+  confirm your edits, and used if the server's text turns out the same (setting "Start compiling on the click").
+- history-ot projects (Overleaf's newer document format): edits are applied as they arrive instead of fetching
+  the document again before each compile, which saved two round trips to the server per compile. Docs with
+  tracked changes are still fetched again.
 - Fixed: during the warm-up race, a server answer without a PDF ("A previous compile is still running") won
   over the local PDF. Only a finished server PDF counts now.
 

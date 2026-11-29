@@ -13,6 +13,7 @@ import { installSocketHook, onEditorSocket, whenIo } from './socket-hook'
 import { syncFromCode, syncFromPdf } from './synctex'
 import { raceCompiles } from './race'
 import { showToast } from './toast'
+import overleafPage from '../../../config/overleaf.json'
 
 const SUPPORTED: Compiler[] = ['pdflatex', 'xelatex', 'lualatex']
 const log = (...a: unknown[]) => console.info('[localeaf]', ...a)
@@ -164,6 +165,12 @@ window.fetch = async function (input: RequestInfo | URL, init?: RequestInit): Pr
     }
     return handleCompile(input, init)
   }
+  if (action === 'compile/stop' && method === 'POST' && early && !compiling) {
+    // only the early compile runs (Overleaf hadn't asked yet): stop it; the server's stop goes through as usual
+    log('stop requested during the early compile')
+    await ext({ type: 'stop' }).catch(() => undefined)
+    knownEpoch = null
+  }
   if (action === 'compile/stop' && method === 'POST' && compiling) {
     log('stop requested')
     const run = compiling
@@ -187,6 +194,8 @@ window.fetch = async function (input: RequestInfo | URL, init?: RequestInit): Pr
 
 async function handleCompile(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const t0 = performance.now()
+  earlyLead = earlyStarted === null ? null : t0 - earlyStarted
+  earlyStarted = null
   const body = JSON.parse(typeof init?.body === 'string' ? init.body : '{}')
   const state: LocalRun = { stopped: false, abandoned: false, lost: false, server: null }
   compiling = state
@@ -286,6 +295,7 @@ async function compileLocally(state: LocalRun, t0: number, body: any): Promise<R
     phase('waiting for your latest edits to reach LocaLeaf')
     await barrier()
     const options: CompileOptions = { main, compiler, draft: !!body.draft, stopOnFirstError: !!body.stopOnFirstError }
+    lastOptions = options
     if (state.abandoned) throw new Error('abandoned after the time limit')
     const result = await compileWithEngine(options)
     if (state.stopped) throw new Error('stopped') // finished anyway (e.g. it was still queued): discard it
@@ -311,7 +321,8 @@ async function compileLocally(state: LocalRun, t0: number, body: any): Promise<R
       return json(compileResponse(store, build, result))
     }
     live('idle', `last compile: ${result.status === 'success' ? 'done' : result.status}${result.errors ? `, ${result.errors} error${result.errors > 1 ? 's' : ''}` : ''}, ${(result.ms / 1000).toFixed(1)} s (local)`)
-    log(`compiled ${main} locally: ${result.status}, ${result.passes.length} passes, engine ${Math.round(result.ms)} ms, total ${Math.round(performance.now() - t0)} ms${result.cached ? ' (unchanged)' : ''}`)
+    const lead = earlyLead === null ? '' : result.cached ? `; started on the click, ${Math.round(earlyLead)} ms before Overleaf asked` : '; the early compile had other text, compiled again'
+    log(`compiled ${main} locally: ${result.status}, ${result.passes.length} passes, engine ${Math.round(result.ms)} ms, total ${Math.round(performance.now() - t0)} ms${result.cached ? ' (unchanged)' : ''}${lead}`)
     ext({ type: 'status', state: 'local', detail: `last compile ${result.status} in ${(result.ms / 1000).toFixed(1)} s`, projectId, ms: performance.now() - t0, cached: result.cached }).catch(() => undefined)
     return json(compileResponse(store, build, result))
   }
@@ -347,11 +358,11 @@ function noticeTexLiveYear(local: number) {
   }
 }
 
-async function compileWithEngine(options: CompileOptions): Promise<CompileResult> {
+async function compileWithEngine(options: CompileOptions, overrides?: ReadonlyMap<string, string>): Promise<CompileResult> {
   for (let attempt = 0; attempt < 2; attempt++) {
     if (mirror!.broken) await restartMirror()
-    const { sync, commit } = mirror!.takeSync(knownEpoch === null)
-    phase(sync.writes.length ? `sending ${sync.writes.length} file${sync.writes.length > 1 ? 's' : ''} to the TeX engine` : 'handing the compile to the TeX engine')
+    const { sync, commit } = mirror!.takeSync(knownEpoch === null, overrides)
+    if (!overrides) phase(sync.writes.length ? `sending ${sync.writes.length} file${sync.writes.length > 1 ? 's' : ''} to the TeX engine` : 'handing the compile to the TeX engine')
     let reply: CompileReply
     try {
       reply = await ext<CompileReply>({ type: 'compile', projectId, clientId, sync, options, expectEpoch: knownEpoch })
@@ -374,6 +385,52 @@ async function compileWithEngine(options: CompileOptions): Promise<CompileResult
   }
   throw new Error('the engine restarted during the compile')
 }
+
+// ---- Early compile (settings.earlyCompile) ----
+// Overleaf sends a compile request only after the server confirmed your latest edits (a round trip, and the edits
+// themselves wait until the click). On the click or shortcut we compile the editor's text right away. When the
+// request comes, the normal path syncs the server-confirmed text: the engine compares by content, so the same
+// text gives this result at once and any difference compiles again. The early result itself is never shown.
+
+/** The options of the last compile request: an early compile assumes the next one asks the same. */
+let lastOptions: CompileOptions | null = null
+let early: { started: number } | null = null
+/** When the last early compile started, until the next compile request takes it (for the log). */
+let earlyStarted: number | null = null
+/** How long the early compile ran before Overleaf's request came (for the log), or null if there was none. */
+let earlyLead: number | null = null
+
+function overleafStore(): { get(key: string): unknown } | null {
+  let o: any = window
+  for (const part of overleafPage.store.split('.')) o = o?.[part]
+  return typeof o?.get === 'function' ? o : null
+}
+
+function compileIntent() {
+  if (!settings?.earlyCompile || mode !== 'local' || !mirror || mirror.broken || !localWarm || serverOnly || compiling || early || !lastOptions) return
+  const s = overleafStore()
+  const docId = s?.get(overleafPage.openDocKey)
+  const text = (s?.get(overleafPage.editorViewKey) as any)?.state?.doc?.toString?.()
+  if (typeof docId !== 'string' || typeof text !== 'string' || !mirror.hasDoc(docId)) return
+  // nothing the server doesn't have yet: Overleaf asks right away and the engine has the project already
+  if (text === mirror.docText(docId)) return
+  const run = { started: performance.now() }
+  early = run
+  earlyStarted = run.started
+  log('compile clicked: compiling the editor\'s text before the server confirmed it')
+  live('compiling', 'compiling locally')
+  compileWithEngine(lastOptions, new Map([[docId, text]]))
+    .then(r => log(`early compile: ${r.status}, engine ${Math.round(r.ms)} ms`), e => { knownEpoch = null; log('early compile failed (the normal compile follows):', e) })
+    .finally(() => {
+      if (early === run) early = null
+      if (!compiling) live('idle', 'compiled the editor\'s text; waiting for Overleaf to ask for it')
+    })
+}
+
+const isCompileKey = (e: KeyboardEvent) => !e.shiftKey && !e.altKey && Object.entries(overleafPage.compileKeys).some(([mod, keys]) => (e as any)[mod] && (keys as string[]).includes(e.key))
+document.addEventListener('keydown', e => { if (isCompileKey(e)) compileIntent() }, true)
+document.addEventListener('click', e => { if ((e.target as Element | null)?.closest?.(overleafPage.compileButton)) compileIntent() }, true)
+window.addEventListener(overleafPage.recompileEvent, compileIntent)
 
 async function restartMirror() {
   log('mirror lost track of the project, reconnecting')

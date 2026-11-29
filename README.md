@@ -79,7 +79,9 @@ why. See [Limitations](#limitations).
 1.5 s, a beamer talk in about 3.5 s, and a 200-page book in 6–7 s. That is close to native TeX Live on the same
 computer, so it helps most when your server is slow or busy. For pdfLaTeX, LocaLeaf compiles the preamble once
 in the background and starts later passes from it; it does that only after checking that the result is
-identical to a normal compile ([docs/PREAMBLE.md](docs/PREAMBLE.md)). Measurements:
+identical to a normal compile ([docs/PREAMBLE.md](docs/PREAMBLE.md)). It also starts compiling when you click
+Recompile, while Overleaf still waits for the server to confirm your latest edits; that result is used only if
+the server's text is the same. Measurements:
 [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 **Tested with:** Overleaf Community Edition and overleaf.com, in Brave (Linux), Chrome and Edge (Windows 11).

@@ -40,6 +40,7 @@
     {
       "title": "Engine",
       "keys": [
+        "earlyCompile",
         "engine.maxPasses",
         "engine.maxProjects",
         "engineIdleMinutes",
@@ -197,6 +198,10 @@
     },
     "engine.persistBuildProjects": {
       "label": "…for this many projects"
+    },
+    "earlyCompile": {
+      "label": "Start compiling on the click",
+      "help": "Compiles the text in the editor right away instead of waiting for the server to confirm your edits. If the server's version differs, it compiles again."
     },
     "engine.preambleCache": {
       "label": "Fast preamble (pdfLaTeX)",

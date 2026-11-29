@@ -5,7 +5,7 @@
 import type { SyncPayload } from '../shared/messages'
 import type { Settings } from '../shared/settings'
 import { getBlob, putBlob } from './blob-cache'
-import { applyTextOp, decodeLine, historyOtText, type TextOpComponent } from './ot'
+import { applyHistoryOt, applyTextOp, decodeLine, historyOtText, type TextOpComponent } from './ot'
 import { connectOwn, type IoSocket } from './socket-hook'
 
 interface Folder { _id: string; name: string; docs?: { _id: string; name: string }[]; fileRefs?: { _id: string; name: string; hash?: string }[]; folders?: Folder[] }
@@ -17,6 +17,8 @@ interface DocState {
   rev: number
   /** history-ot: an update arrived but the new text hasn't been fetched yet. */
   stale?: boolean
+  /** history-ot: the doc has tracked changes (its ops refer to text we don't keep, so it's fetched again instead). */
+  tracked?: boolean
   refetch?: number
 }
 
@@ -151,7 +153,8 @@ export class ProjectMirror {
         if (err) return reject(new Error(`joinDoc ${id}: ${err.message ?? err}`))
         const text = type === 'history-ot' ? historyOtText(lines) : (lines as string[]).map(decodeLine).join('\n')
         const prev = this.docs.get(id)
-        this.docs.set(id, { text, version, type, rev: (prev?.rev ?? 0) + 1 })
+        const tracked = type === 'history-ot' && !!(lines as any)?.trackedChanges?.length
+        this.docs.set(id, { text, version, type, tracked, rev: (prev?.rev ?? 0) + 1 })
         resolve()
       })
     })
@@ -191,8 +194,21 @@ export class ProjectMirror {
     if (u.v > d.version) { this.log(`gap in ${u.doc} (have v${d.version}, got v${u.v}), rejoining`); this.rejoin(u.doc); return }
     d.version = u.v + 1
     if (d.type === 'history-ot') {
-      // We don't carry Overleaf's history-ot implementation; fetch the doc again shortly instead
-      // (debounced while someone types). Until then the doc is stale and the compile barrier waits.
+      // Plain edits apply directly. Tracked changes need Overleaf's history-ot implementation, which we don't
+      // carry: fetch the doc again shortly instead (debounced while someone types); until then the doc is stale
+      // and the compile barrier waits.
+      if (!d.stale && !d.tracked) {
+        try {
+          const text = applyHistoryOt(d.text, u.op)
+          if (text !== null) {
+            d.text = text
+            d.rev++
+            return
+          }
+        } catch (e) {
+          this.log(`history-ot op did not apply to ${u.doc} (${e}), fetching it again`)
+        }
+      }
       d.stale = true
       clearTimeout(d.refetch)
       d.refetch = window.setTimeout(() => this.rejoin(u.doc), this.settings.historyOtRefetchMs)
@@ -261,6 +277,10 @@ export class ProjectMirror {
     return this.docs.get(id)?.version
   }
 
+  docText(id: string): string | undefined {
+    return this.docs.get(id)?.text
+  }
+
   hasDoc(id: string): boolean {
     return this.docs.has(id)
   }
@@ -286,12 +306,15 @@ export class ProjectMirror {
     return this.leaveDoc(id).then(() => this.joinDocWithRetry(id)).catch(e => this.fail(e))
   }
 
-  /** What the engine needs to match the project. Call commitSync() once the engine has it. */
-  takeSync(reset: boolean): { sync: SyncPayload; commit: () => void } {
+  /** What the engine needs to match the project. Call commit() once the engine has it. `overrides` replaces docs'
+   *  text (doc id → text, e.g. the editor's text not yet confirmed by the server); the key holds the text itself,
+   *  so a later sync of any other text for that path always sends it again. */
+  takeSync(reset: boolean, overrides?: ReadonlyMap<string, string>): { sync: SyncPayload; commit: () => void } {
     const current = new Map<string, { key: string; content: string | Uint8Array }>()
     for (const [id, d] of this.docs) {
       const path = this.pathOf(id)
-      if (path) current.set(path, { key: `d:${id}:${d.rev}`, content: d.text })
+      const over = overrides?.get(id)
+      if (path) current.set(path, over === undefined ? { key: `d:${id}:${d.rev}`, content: d.text } : { key: `e:${id}:${over}`, content: over })
     }
     for (const [id, bytes] of this.files) {
       const e = this.entities.get(id)

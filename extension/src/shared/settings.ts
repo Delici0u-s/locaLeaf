@@ -31,6 +31,7 @@ export interface Settings {
   liveUpdateMs: number
   previewMs: number
   engineStartTimeoutMs: number
+  earlyCompile: boolean
   raceWhileCold: boolean
   raceHeadStartMs: number
   badgeShowsLast: boolean

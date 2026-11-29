@@ -29,3 +29,33 @@ export function historyOtText(raw: { content: string; trackedChanges?: { range: 
   for (const r of deletes) text = text.slice(0, r.pos) + text.slice(r.pos + r.length)
   return text
 }
+
+/** history-ot edits (overleaf-editor-core EditOperation, raw): a text operation is a list of retain (n > 0 or
+ *  {r}), insert (string or {i}) and remove (n < 0); comment operations don't change the text. Applies them to a
+ *  doc without tracked changes. Returns null when they involve tracked changes or anything unknown (then the doc
+ *  is fetched again instead); throws when they don't fit the text. */
+export function applyHistoryOt(text: string, ops: unknown[]): string | null {
+  for (const op of ops) {
+    if (!op || typeof op !== 'object') return null
+    if (!('textOperation' in op)) {
+      if ('commentId' in op || 'deleteComment' in op || 'noOp' in op) continue // comments, no-ops: no text change
+      return null
+    }
+    const parts = (op as { textOperation: unknown }).textOperation
+    if (!Array.isArray(parts)) return null
+    let out = ''
+    let pos = 0
+    for (const p of parts) {
+      if (typeof p === 'number' && p > 0) { out += text.slice(pos, pos + p); pos += p }
+      else if (typeof p === 'number' && p < 0) pos -= p
+      else if (typeof p === 'string') out += p
+      else if (p && typeof p === 'object' && !('tracking' in p) && typeof (p as any).i === 'string') out += (p as any).i
+      else if (p && typeof p === 'object' && !('tracking' in p) && typeof (p as any).r === 'number' && (p as any).r > 0) { out += text.slice(pos, pos + (p as any).r); pos += (p as any).r }
+      else return null
+      if (pos > text.length) throw new Error(`history-ot operation longer than the text (${pos} > ${text.length})`)
+    }
+    if (pos !== text.length) throw new Error(`history-ot operation covers ${pos} of ${text.length} characters`)
+    text = out
+  }
+  return text
+}
