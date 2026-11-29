@@ -27,6 +27,8 @@ export interface EngineSettings {
   persistBuildMB: number
   /** How many projects' build states are kept. */
   persistBuildProjects: number
+  /** Remember the package server's "not found" answers across engine restarts for this many days (0: off). */
+  rememberMissesDays: number
 }
 
 export interface InitMessage {

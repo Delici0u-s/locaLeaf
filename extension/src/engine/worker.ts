@@ -3,7 +3,7 @@
 // keeps its files in the in-memory FS between compiles, so recompiles only write what changed.
 import type { CompileMessage, CompileResult, EngineSettings, FromWorker, SyncMessage, ToWorker } from './protocol'
 import { kpseFormat, packageFiles } from './ctan'
-import { applyDraft, bibtexKey, countErrors, dirname, extname, fontKey, hashBytes, joinPath, missingFiles, missingFonts, missingPackages, needsShellEscape, sameSnapshot } from './latexmk'
+import { applyDraft, bibtexKey, countErrors, dirname, extname, fontKey, hashBytes, joinPath, missingFiles, missingFonts, missingPackages, needsShellEscape, packageServerKey, sameSnapshot, skipLookup } from './latexmk'
 
 // Typed loosely: the project compiles with the DOM lib, not WebWorker.
 declare const self: {
@@ -37,7 +37,20 @@ let fontIndexUrl = ''
 let fontIndex: Promise<{ names: Record<string, string[]> } | null> | null = null
 let ctanMirror = ''
 let texliveIndexUrl = ''
-let texliveIndex: Promise<Record<string, string> | null> | null = null
+/** config/texlive-files.json.gz: file → TeX Live package, and the kpathsea formats whose files are all listed. */
+interface TexliveIndex { files: Record<string, string>; formats: number[] }
+let texliveIndex: Promise<TexliveIndex | null> | null = null
+/** Names whose package-server lookup was answered locally this compile (not in TeX Live's file list). */
+const skipped = new Set<string>()
+/** Names asked of the package server even though the file list lacks them (it can be older than the server). */
+const askAnyway = new Set<string>()
+/** "<format>/<name>" → when the package server last answered 404; kept across sessions (rememberMissesDays). */
+const misses = new Map<string, number>()
+let missesChanged = false
+/** Per package server: another server has other files. */
+const missesKey = () => `remote:misses:${remoteEndpoint}`
+/** The engine's memory as it is between runs. Every run restores it, so it's taken once (64 MB, ~80 ms to copy). */
+let memHeader: Uint8Array | null = null
 /** TeX Live packages already fetched from CTAN and registered with kpathsea (per worker lifetime). */
 const ctanPackages = new Map<string, Promise<TarEntryLike[]>>()
 type TarEntryLike = { path: string; bytes: Uint8Array }
@@ -60,6 +73,7 @@ self.onmessage = async ({ data }: MessageEvent<ToWorker>) => {
       const result = await compile(data)
       post({ type: 'compiled', id: data.id, result }, Object.values(result.files).map(f => f.buffer as ArrayBuffer))
       persistCaches().catch(e => post({ type: 'print', text: `saving caches failed: ${e}` })) // after replying
+      if (settings.rememberMissesDays > 0) saveMisses().catch(e => post({ type: 'print', text: `saving package-server misses failed: ${e}` }))
       if (pendingBuildSave) {
         const id = pendingBuildSave
         pendingBuildSave = null
@@ -96,6 +110,8 @@ self.onmessage = async ({ data }: MessageEvent<ToWorker>) => {
 async function init(basePath: string, bundles: string[], remoteEndpoint: string, s: EngineSettings) {
   settings = s
   const url = (name: string) => `${basePath}/${name}`
+  skipLookupsOutsideTexlive()
+  const index = loadTexliveIndex() // in parallel with the engine start
   self.importScripts(url('busytex_biber.js'), url('busytex_pipeline.js'))
   const BusytexPipeline = self.BusytexPipeline
   const bundleJs = bundles.map(b => url(`${b}.js`))
@@ -117,7 +133,9 @@ async function init(basePath: string, bundles: string[], remoteEndpoint: string,
   Module.ENV.TEXLIVE_REMOTE_ENDPOINT = remoteEndpoint
   setRemote(remoteEndpoint)
   mkdirP(PROJECTS_ROOT)
+  texliveIndexLoaded = await index // before the first TeX run: the package-server filter needs it
   await restorePersisted().catch(e => post({ type: 'print', text: `restoring caches failed: ${e}` }))
+  if (settings.rememberMissesDays > 0) await restoreMisses().catch(e => post({ type: 'print', text: `restoring package-server misses failed: ${e}` }))
   post({ type: 'ready', versions: Object.fromEntries(Object.entries(versions).map(([k, v]) => [k, String(v).split('\n')[0]])) })
 }
 
@@ -236,13 +254,15 @@ async function compile(msg: CompileMessage): Promise<CompileResult> {
   for (const ext of ['pdf', 'xdv', 'synctex.gz', 'log']) if (FS.analyzePath(out(ext)).exists) FS.unlink(out(ext))
   FS.chdir(outDir)
 
-  const memHeader = Uint8Array.from(Module.HEAPU8.slice(0, pipeline.mem_header_size))
+  memHeader ??= Module.HEAPU8.slice(0, pipeline.mem_header_size)
+  const header = memHeader
+  skipped.clear()
   const passes: string[] = []
   const run = (cmd: string[], isBibtex = false) => {
     passes.push(cmd[0])
     post({ type: 'progress', text: cmd[0].includes('latex') ? `TeX pass ${passes.filter(p => p.includes('latex')).length}` : `running ${cmd[0]}` })
     const logs: any[] = []
-    pipeline._run_cmd(Module, FS, cmd, [], 'silent', `${JOB}.log`, `${JOB}.blg`, `${JOB}.aux`, `${JOB}.bbl`, memHeader, logs)
+    pipeline._run_cmd(Module, FS, cmd, [], 'silent', `${JOB}.log`, `${JOB}.blg`, `${JOB}.aux`, `${JOB}.bbl`, header, logs)
     return logs[0]
   }
 
@@ -260,7 +280,9 @@ async function compile(msg: CompileMessage): Promise<CompileResult> {
     // WASM build (not reproducible natively). Running the pass again succeeds; a repeat is a real error.
     if (/^! TeX capacity exceeded/m.test(log) && !retriedCapacity) {
       retriedCapacity = true
-      post({ type: 'print', text: 'TeX capacity exceeded: running the pass again' })
+      const lines = log.split('\n')
+      const at = lines.findIndex(l => l.startsWith('! TeX capacity exceeded'))
+      post({ type: 'print', text: `TeX capacity exceeded, running the pass again: ${lines.slice(Math.max(0, at - 3), at + 4).join(' | ')}` })
       run(texCmd)
       log = readText(out('log'))
     }
@@ -268,6 +290,13 @@ async function compile(msg: CompileMessage): Promise<CompileResult> {
     const fetched = settings.fetchMissingFonts && msg.compiler !== 'pdflatex' ? await fetchFonts(fonts.filter(f => !triedFonts.has(f)), outDir) : 0
     fonts.forEach(f => triedFonts.add(f))
     if (fetched > 0) continue // the fonts are in place now: run again
+    // A file TeX needed whose lookup was skipped: the file list is out of date, ask the server after all.
+    const unskip = missingFiles(log).flatMap(f => [f, `${f}.tex`]).filter(n => skipped.has(n) && !askAnyway.has(n))
+    if (unskip.length) {
+      unskip.forEach(n => askAnyway.add(n))
+      post({ type: 'print', text: `package server: asking for ${unskip.join(', ')} after all (not in the TeX Live file list)` })
+      continue
+    }
     const missing = missingPackages(missingFiles(log), st.sources.keys()).filter(f => !triedFiles.has(f))
     missing.forEach(f => triedFiles.add(f))
     if (settings.fetchFromCtan && (await provideFromCtan(missing)) > 0) continue
@@ -290,6 +319,7 @@ async function compile(msg: CompileMessage): Promise<CompileResult> {
       files[name] = FS.readFile(joinPath(outDir, name))
     }
   }
+  if (skipped.size) post({ type: 'print', text: `package server: ${skipped.size} files TeX Live doesn't have not asked for: ${[...skipped].join(", ")}` })
   const finalLog = files[`${JOB}.log`] ? dec.decode(files[`${JOB}.log`]) : ''
   const errors = countErrors(finalLog)
   const packages = missingPackages(missingFiles(finalLog), st.sources.keys())
@@ -343,16 +373,65 @@ async function fontBytes(file: string): Promise<Uint8Array | null> {
   })
   if (buf) return new Uint8Array(buf)
   if (!settings.fetchFromCtan) return null
-  const pkg = (await loadTexliveIndex())?.[file]
+  const pkg = (await loadTexliveIndex())?.files[file]
   const entry = pkg ? (await ctanPackage(pkg)).find(e => e.path.endsWith(`/${file}`)) : undefined
   return entry?.bytes ?? null
 }
 
-function loadTexliveIndex(): Promise<Record<string, string> | null> {
+function loadTexliveIndex(): Promise<TexliveIndex | null> {
   texliveIndex ??= fetch(texliveIndexUrl)
     .then(r => (r.ok ? new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).json() : null))
-    .then(j => j?.files ?? null, () => null)
+    .then(j => (j?.files ? { files: j.files, formats: j.formats ?? [] } : null), () => null)
   return texliveIndex
+}
+
+let texliveIndexLoaded: TexliveIndex | null = null
+
+/** busytex asks the package server (synchronous XHR: the TeX run waits) for every file kpathsea doesn't find
+ *  locally, also ones that can't be there (output.aux, geometry.cfg, …), and forgets the answers when the engine
+ *  restarts. At ~40 ms per request that's seconds per first compile. So:
+ *  - a file of a fully listed format that TeX Live's file list lacks isn't asked for (answered with status 0, which
+ *    busytex doesn't remember as a miss, so asking later still works: see askAnyway);
+ *  - the server's real 404s are remembered across sessions for settings.rememberMissesDays. */
+function skipLookupsOutsideTexlive() {
+  const Base = (self as any).XMLHttpRequest as typeof XMLHttpRequest
+  if (!Base) return
+  class Filtered extends Base {
+    #skip = false
+    #key: string | null = null
+    open(method: string, url: string | URL, ...rest: any[]) {
+      const u = String(url)
+      this.#key = remoteEndpoint && u.startsWith(remoteEndpoint + '/') ? packageServerKey(u.slice(remoteEndpoint.length + 1)) : null
+      this.#skip = !!this.#key && notInTexlive(this.#key)
+      ;(super.open as any)(method, url, ...rest)
+    }
+    send(body?: any) {
+      if (this.#skip) { skipped.add(this.#key!.slice(this.#key!.indexOf('/') + 1)); return }
+      super.send(body)
+      if (this.#key && super.status === 404) { misses.set(this.#key, Date.now()); missesChanged = true }
+    }
+    get status() { return this.#skip ? 0 : super.status }
+    get response() { return this.#skip ? null : super.response }
+  }
+  ;(self as any).XMLHttpRequest = Filtered
+}
+
+/** A lookup the package server can't answer: TeX Live's file list says so (see skipLookup). */
+function notInTexlive(key: string): boolean {
+  return !!texliveIndexLoaded && skipLookup(key, texliveIndexLoaded, askAnyway)
+}
+
+async function restoreMisses() {
+  const saved = (await idbGet(missesKey())) as Record<string, number> | null
+  const keep = Date.now() - settings.rememberMissesDays * 86_400_000
+  for (const [key, at] of Object.entries(saved ?? {})) if (at >= keep) misses.set(key, at)
+  if (misses.size) Module.kpse_remote_register_misses([...misses.keys()])
+}
+
+async function saveMisses() {
+  if (!missesChanged) return
+  missesChanged = false
+  await idbPut(missesKey(), Object.fromEntries(misses))
 }
 
 function ctanPackage(pkg: string): Promise<TarEntryLike[]> {
@@ -380,7 +459,7 @@ function ctanPackage(pkg: string): Promise<TarEntryLike[]> {
 /** Fetches the TeX Live packages that contain these files. Returns how many packages were added. */
 async function provideFromCtan(files: string[]): Promise<number> {
   if (!files.length || !ctanMirror) return 0
-  const index = await loadTexliveIndex()
+  const index = (await loadTexliveIndex())?.files
   if (!index) return 0
   const pkgs = new Set(files.map(f => index[f] ?? index[`${f}.tex`]).filter((p): p is string => !!p && !ctanPackages.has(p)))
   const results = await Promise.all([...pkgs].map(p => ctanPackage(p)))
@@ -506,8 +585,10 @@ async function restorePersisted() {
   let restored = 0
   const failures: Record<string, number> = {}
   let firstFailure = ''
-  for (const [path, stamp] of persisted) {
-    const buf = await cacheGet(`persist:${path}`)
+  const entries = [...persisted]
+  const bufs = await cacheGetMany(entries.map(([path]) => `persist:${path}`))
+  for (const [i, [path, stamp]] of entries.entries()) {
+    const buf = bufs[i]
     if (!buf) { persisted.delete(path); continue }
     const bytes = new Uint8Array(buf)
     let step = 'write'
@@ -557,6 +638,18 @@ async function cacheGet(key: string): Promise<ArrayBuffer | null> {
     req.onsuccess = () => resolve(req.result ?? null)
     req.onerror = () => resolve(null)
   })
+}
+
+/** Several values in one transaction (the engine start restores hundreds of cached files). */
+async function cacheGetMany(keys: string[]): Promise<(ArrayBuffer | null)[]> {
+  const db = await openCacheDb()
+  if (!db || !keys.length) return keys.map(() => null)
+  const store = db.transaction('files').objectStore('files')
+  return Promise.all(keys.map(key => new Promise<ArrayBuffer | null>(resolve => {
+    const req = store.get(key)
+    req.onsuccess = () => resolve(req.result ?? null)
+    req.onerror = () => resolve(null)
+  })))
 }
 
 /** Any structured-cloneable value (objects with Uint8Arrays …). */

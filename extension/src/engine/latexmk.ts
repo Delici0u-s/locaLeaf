@@ -124,3 +124,25 @@ export function dirname(path: string): string {
 export function joinPath(...parts: string[]): string {
   return parts.filter(Boolean).join('/').replace(/\/+/g, '/')
 }
+
+/** The package server's URL path "<format>/<encoded name>" as busytex's lookup key "<format>/<name>". */
+export function packageServerKey(path: string): string | null {
+  const m = path.match(/^(\d+)\/([^/]+)$/)
+  if (!m) return null
+  try { return `${m[1]}/${decodeURIComponent(m[2])}` } catch { return null }
+}
+
+/** Only plain file names ("x.sty") are judged by the file list. The package server also answers font family names
+ *  ("Fira Sans") and its own files (busytex-fontindex.txt): those always go to it. */
+const PLAIN_FILE = /^(?!busytex)[^\s/]+\.[A-Za-z0-9]+$/
+
+/** Whether a package-server lookup ("<format>/<name>") can be answered "not there" without asking: the name is a
+ *  plain file of a format TeX Live's file list covers completely, and the list lacks it. askAnyway: names the list
+ *  turned out to be wrong about (the server can be newer than the list). */
+export function skipLookup(key: string, index: { files: Record<string, string>; formats: number[] }, askAnyway: Set<string>): boolean {
+  const slash = key.indexOf('/')
+  const format = Number(key.slice(0, slash))
+  const name = key.slice(slash + 1)
+  if (!index.formats.includes(format) || !PLAIN_FILE.test(name) || askAnyway.has(name)) return false
+  return !Object.hasOwn(index.files, name)
+}

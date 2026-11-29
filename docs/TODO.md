@@ -1,5 +1,14 @@
 # LocaLeaf TODO
 
+## Next release (0.2.0)
+
+- [ ] Performance: measure where compile time goes (engine, WASM runtime, page), fix the biggest costs, update
+  `docs/BENCHMARKS.md`.
+- [ ] Root cause of "TeX capacity exceeded" (below), time-boxed.
+- [ ] Firefox support (see "Possible later"): spike first, then decide.
+- [ ] Before releasing: re-record the README GIF (`docs/media/race.gif`) with overleaf.com as the server side
+  instead of a self-hosted server (done by the author).
+
 ## Requested (2026-11-23)
 
 - [x] **Popup UI redesign.** Cards for site (switch), project (Local | Server), statistics (tiles) and grouped,

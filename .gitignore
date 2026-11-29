@@ -16,3 +16,4 @@ dist-anysite/
 release/
 dist-release/
 dist-media/
+dev/perf/.profiles/

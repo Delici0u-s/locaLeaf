@@ -83,3 +83,23 @@ test('shell-escape errors are recognised', () => {
   assert.equal(needsShellEscape('! Package minted Error: You must invoke LaTeX with the -shell-escape flag.\n\nSee the minted package documentation for explanation.\n'), true)
   assert.equal(needsShellEscape("! Package svg Error: You didn't enable `shell escape' (or `write18')\n(svg)                so it wasn't possible to launch the Inkscape export\n"), true)
 })
+
+import { packageServerKey, skipLookup } from '../../extension/src/engine/latexmk'
+
+test('package-server lookups: only plain files of fully listed formats that TeX Live lacks are skipped', () => {
+  const index = { files: { 'pgfplots.sty': 'pgfplots', 'constructor.sty': 'x' }, formats: [26, 47] }
+  const none = new Set<string>()
+  assert.equal(packageServerKey('26/geometry.cfg'), '26/geometry.cfg')
+  assert.equal(packageServerKey('47/Fira%20Sans'), '47/Fira Sans')
+  assert.equal(packageServerKey('26/a/b'), null)
+  assert.equal(packageServerKey('x/a.sty'), null)
+  assert.equal(skipLookup('26/geometry.cfg', index, none), true)
+  assert.equal(skipLookup('26/output.aux', index, none), true)
+  assert.equal(skipLookup('26/pgfplots.sty', index, none), false)
+  assert.equal(skipLookup('26/constructor.sty', index, none), false) // own keys only, no prototype names
+  assert.equal(skipLookup('26/toString', index, none), false) // no extension: not a plain file
+  assert.equal(skipLookup('51/foo.lua', index, none), false) // format not fully listed
+  assert.equal(skipLookup('47/Fira Sans', index, none), false) // a family name
+  assert.equal(skipLookup('26/busytex-fontindex.txt', index, none), false) // the server's own file
+  assert.equal(skipLookup('26/tikzfill-common.sty', index, new Set(['tikzfill-common.sty'])), false)
+})

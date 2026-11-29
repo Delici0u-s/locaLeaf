@@ -37,6 +37,8 @@
     "$persistCacheMB": "Converted fonts and downloaded TeX Live files kept across engine restarts (IndexedDB), up to this size. 0 = off.",
     "persistBuildMB": 40,
     "persistBuildProjects": 20,
+    "rememberMissesDays": 7,
+    "$rememberMissesDays": "The package server's 'not found' answers are remembered this long (across browser restarts), so later sessions don't ask again: each question holds up the TeX run. 0 = off.",
     "$persistBuildMB": "Per project: the last build's generated files (and its PDF if it fits) kept across engine restarts, so the first compile is incremental (or instant when nothing changed). 0 = off."
   },
   "keepBuilds": 3,
