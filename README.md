@@ -201,7 +201,8 @@ docker compose -f dev/overleaf-ce/compose.yml up -d     # see dev/overleaf-ce/RE
 npm run test:all                                        # typecheck, unit, engine and end-to-end tests
 ```
 
-`npm run test:all` takes about 30 minutes. Single suites are listed in `package.json`. Every test has a hard
+`npm run test:all` runs the engine suites alongside the end-to-end suites; `npm run test:quick` is a short subset
+for quick checks. Both lists are in `config/test.json` (`suites`), single suites in `package.json`. Every test has a hard
 deadline; on a failure, screenshots and console logs go to `test/.artifacts/`. The tests use Brave if it is
 installed (`OLR_TEST_BROWSER` overrides it, `OLR_TEST_HEADED=1` shows the window); `test:e2e:firefox` uses
 Firefox (`OLR_TEST_FIREFOX` overrides it) and `OLR_TEST_ENGINE=firefox npm run test:engine` runs the engine

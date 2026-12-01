@@ -1,4 +1,13 @@
 {
+  "suites": {
+    "prepare": ["typecheck", "build:test", "test:unit"],
+    "lanes": [
+      ["test:engine", "test:engine:preamble", "test:engine:security"],
+      ["test:e2e", "test:e2e:history-ot", "test:e2e:stop", "test:e2e:race", "test:e2e:early", "test:e2e:early-adversarial", "test:e2e:security", "test:e2e:any-site", "test:e2e:ui", "test:e2e:extremes", "test:e2e:fixtures", "test:e2e:firefox"]
+    ],
+    "quick": ["typecheck", "build:test", "test:unit", "test:engine:security", "test:e2e", "test:e2e:security"]
+  },
+  "$suites": "scripts/test-all.mjs: npm test:all runs 'prepare' in order, then the 'lanes' side by side (each lane in order: the engine suites don't need Overleaf; the e2e suites stay one after another, several compare timings). npm run test:quick runs 'quick' in order.",
   "$comment": "Test time limits (ms). 'deadline' is the hard limit for a whole test script: when it passes, the harness saves screenshots + logs to test/.artifacts/ and exits with code 124. 'step' bounds each wait inside a test. Override per run with OLR_TEST_DEADLINE_MS / OLR_TEST_STEP_MS.",
   "deadline": {
     "e2e": 600000,
@@ -45,5 +54,7 @@
   "$earlyRuns": "Compiles with and without the early compile in test/e2e/early.mjs (their medians are compared).",
   "firefoxBackgroundIdleMs": 15000,
   "$firefoxBackgroundIdleMs": "Firefox's background idle limit in the Firefox e2e test (normally 30 s). Shorter, so the slow compile and the wait between compiles check that the background page running the engine is kept alive; it must stay above the keep-alive interval (KEEP_ALIVE_MS in background.ts, 10 s).",
-  "$stopMaxMs": "A stopped compile must end within this (the slow test document runs ~20 s if not stopped)."
+  "$stopMaxMs": "A stopped compile must end within this (the slow test document runs ~20 s if not stopped).",
+  "preambleLanes": 4,
+  "$preambleLanes": "test/engine/preamble.mjs: how many pairs of engines (fast preamble on / off) run the cases in parallel."
 }

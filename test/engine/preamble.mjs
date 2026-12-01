@@ -378,14 +378,17 @@ const results = []
 let failed = 0
 const t0 = Date.now()
 const engines = []
-try {
+// The cases are independent (each has its own project): spread over parallel lanes, each with its own pair of
+// engines (config/test.json preambleLanes; OLR_PREAMBLE_LANES overrides).
+const lanes = Math.max(1, Math.min(Number(process.env.OLR_PREAMBLE_LANES ?? readJson('config/test.json').preambleLanes ?? 1), cases.length))
+async function lane(i) {
   const settingsA = { ...defaults.engine }
   const settingsB = { ...defaults.engine, preambleCache: false }
-  const [A, B] = await Promise.all([engine('cached', settingsA), engine('normal', settingsB)])
+  const [A, B] = await Promise.all([engine(`cached-${i}`, settingsA), engine(`normal-${i}`, settingsB)])
   engines.push(A, B)
-  h.step('engines ready')
-  for (const c of cases) {
-    h.step(`case ${c.name}`)
+  for (let k = i; k < cases.length; k += lanes) {
+    const c = cases[k]
+    h.step(`case ${c.name}${lanes > 1 ? ` (lane ${i})` : ''}`)
     let r
     try {
       r = await runCase(c, A, B)
@@ -394,14 +397,18 @@ try {
       // a broken engine would fail every later case: start both again
       await Promise.all([A, B].map(x => restart(x).catch(() => undefined)))
     }
-    if (r.skipped) { results.push({ case: c.name, result: 'skip', steps: r.skipped, cached: '', normal: '' }); continue }
+    if (r.skipped) { results[k] = { case: c.name, result: 'skip', steps: r.skipped, cached: '', normal: '' }; continue }
     const ok = r.problems.length === 0
     const known = !ok && c.knownFailure
     if (!ok && !known) failed++
     // a known failure that passes: the cause is gone, drop knownFailure from the case
-    results.push({ case: c.name, result: ok ? (c.knownFailure ? 'ok (was known)' : 'ok') : known ? 'KNOWN' : 'FAIL', steps: r.trail.join(' → ').slice(0, 110), cached: `${(r.ms.A / 1000).toFixed(2)}s`, normal: `${(r.ms.B / 1000).toFixed(2)}s` })
+    results[k] = { case: c.name, result: ok ? (c.knownFailure ? 'ok (was known)' : 'ok') : known ? 'KNOWN' : 'FAIL', steps: r.trail.join(' → ').slice(0, 110), cached: `${(r.ms.A / 1000).toFixed(2)}s`, normal: `${(r.ms.B / 1000).toFixed(2)}s` }
     if (!ok) console.log(`\n${known ? 'KNOWN' : 'FAIL'} ${c.name}${known ? ` (${c.knownFailure})` : ''}:\n    ${r.problems.join('\n    ')}\n    steps: ${r.trail.join(' → ')}`)
   }
+}
+try {
+  h.step(`${cases.length} cases in ${lanes} lane${lanes > 1 ? 's' : ''}`)
+  await Promise.all(Array.from({ length: lanes }, (_, i) => lane(i)))
 } catch (e) {
   failed++
   console.log(`ERROR: ${e?.stack ?? e}`)
@@ -412,6 +419,6 @@ try {
   server.close()
 }
 console.log()
-console.table(results)
+console.table(results.filter(Boolean))
 console.log(`steps: N normal pass, U cached pass, +R format built and verified, +X refused; ${((Date.now() - t0) / 1000).toFixed(0)} s`)
 process.exit(failed ? 1 : 0)
