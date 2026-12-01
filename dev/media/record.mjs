@@ -2,8 +2,7 @@
 // docs/media/editor.png (progress chip during a recompile, PDF from the local build) and popup.png.
 // Uses a release-like build (no built-in sites; the site is enabled like the popup does), so the popup looks
 // the way users see it. Run: node dev/media/record.mjs
-// --store: only the editor, at the Chrome Web Store's screenshot size, to notes/store/1-editor.png (notes/ is personal,
-// not in git)
+// --store: only the editor, at the Chrome Web Store's screenshot size, to docs/media/store/1-editor.png
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -15,7 +14,7 @@ import { OVERLEAF_URL, ensureAdmin, login, uploadProject } from '../../test/e2e/
 import { annotate } from './annotate.js'
 
 const STORE = process.argv.includes('--store')
-const OUT = join(ROOT, STORE ? 'notes/store' : 'docs/media')
+const OUT = join(ROOT, STORE ? 'docs/media/store' : 'docs/media')
 const VIEW = STORE ? { width: 1280, height: 800 } : { width: 1280, height: 720 } // store: its screenshot size
 const TITLE = 'Heat Flow on a Thin Rod'
 const MARK = { color: '#d9480f', gap: 10 } // label colour (stands out against Overleaf's green) and spacing, px
@@ -89,7 +88,7 @@ try {
   // the chip is copied into the overlay at once: the recompile may be over before the screenshot
   await page.evaluate(annotate, { ...MARK, items: [
     { selector: '[role=status][title^="LocaLeaf"]', label: 'LocaLeaf compiling on your computer', side: 'below', clone: true },
-    { selector: '.pdfViewer .page', label: 'PDF from the local build, in Overleaf\'s own viewer', side: 'inside-bottom' },
+    { selector: '.pdfViewer .page', label: 'PDF from the local build, in Overleaf\'s own viewer', side: 'inside-bottom', avoid: true },
   ] })
   await page.screenshot({ path: join(OUT, STORE ? '1-editor.png' : 'editor.png') })
   await page.evaluate(() => document.getElementById('__annotations')?.remove())
