@@ -1,0 +1,308 @@
+% LocaLeaf demo project -- a made-up technical report used to compare compile
+% times. Released under CC0 1.0 (see LICENSE). Compile with pdfLaTeX.
+
+% ---------------------------------------------------------------------------
+% KNOB: number of pgfplots figures in Section 4.
+% Almost all of the compile time comes from these figures, so this one value
+% sets how heavy the document is. Raise it for a slower compile, lower it for
+% a faster one (any whole number from 1 upwards).
+\newcommand{\demofigures}{3}
+% ---------------------------------------------------------------------------
+
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepgfplotslibrary{groupplots}
+\usepackage[hidelinks]{hyperref}
+
+\pgfplotsset{
+  demo/.style={
+    width=0.47\textwidth, height=0.36\textwidth,
+    grid=major, grid style={gray!25},
+    tick label style={font=\footnotesize},
+    label style={font=\small},
+    legend style={font=\footnotesize, draw=none, fill=white, fill opacity=0.8},
+    every axis plot/.append style={thick},
+  },
+}
+
+% One results figure; #1 is its number. Every figure plots a different fin
+% geometry, so the curves change from one figure to the next.
+\newcommand{\demofigure}[1]{%
+  \pgfmathsetmacro{\finh}{10+4*#1}%        fin height in mm
+  \pgfmathsetmacro{\decay}{0.9/(1+0.15*#1)}% thermal decay constant
+  \begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}
+      \begin{groupplot}[demo, group style={group size=2 by 1, horizontal sep=1.6cm}]
+        \nextgroupplot[xlabel={Time $t$ [min]}, ylabel={$\Delta T$ [K]},
+                       xmin=0, xmax=40, ymin=0,
+                       legend columns=2, legend style={at={(0.5,1.03)}, anchor=south}]
+          \pgfplotsinvokeforeach{5,10,15,20}{
+            \addplot+[mark=none, domain=0:40, samples=50]
+              {##1*(3.2-0.03*\finh)*(1-exp(-\decay*x/6))};
+            \addlegendentry{$\dot Q=##1$\,W}
+          }
+        \nextgroupplot[xlabel={Air speed $u$ [m/s]}, ylabel={$h$ [W/(m$^2$K)]},
+                       xmin=0, xmax=5, legend style={at={(0.5,1.03)}, anchor=south}, legend columns=2]
+          \addplot+[mark=*, mark size=1.4pt, only marks, samples=12, domain=0.2:5]
+            {6+9.5*x^0.62*(1+0.012*\finh)+0.6*sin(deg(3*x+#1))};
+          \addlegendentry{measured}
+          \addplot+[mark=none, domain=0:5, samples=40]
+            {6+9.5*x^0.62*(1+0.012*\finh)};
+          \addlegendentry{correlation}
+      \end{groupplot}
+    \end{tikzpicture}
+
+    \vspace{0.6em}
+    \begin{tikzpicture}
+      \begin{axis}[demo, width=0.62\textwidth, height=0.42\textwidth,
+                   view={35}{30}, xlabel={$x$ [mm]}, ylabel={$y$ [mm]},
+                   zlabel={$T$ [\textdegree C]}, colormap/hot2, grid=none]
+        \addplot3[surf, shader=interp, domain=0:60, y domain=0:40, samples=16]
+          {24+(20+#1)*exp(-((x-30)^2/(300+20*#1)+(y-20)^2/(160+10*#1)))};
+      \end{axis}
+    \end{tikzpicture}
+    \caption{Run~#1, fin height \pgfmathprintnumber[precision=0]{\finh}\,mm.
+      Left: base temperature rise for four heater powers. Right: heat transfer
+      coefficient against air speed. Bottom: base plate temperature field at
+      steady state for $\dot Q = 15$\,W and $u = 1$\,m/s.}
+    \label{fig:run#1}
+  \end{figure}
+  \clearpage
+}
+
+\begin{document}
+
+% ---------------------------------------------------------------- title page
+\pagenumbering{Alph}% unique page anchors for hyperref
+\begin{titlepage}
+  \centering
+  \vspace*{3cm}
+  {\Large Technical Report TR-07\par}
+  \vspace{1.5cm}
+  {\huge\bfseries Passive Cooling of Small Electronics Enclosures\par}
+  \vspace{0.6cm}
+  {\Large A Bench Study of Extruded Aluminium Fin Arrays\par}
+  \vspace{2.5cm}
+  {\large Heat Transfer Laboratory\par}
+  \vspace{0.3cm}
+  {\large Demonstration document\par}
+  \vfill
+  {\small This report describes a fictional study. All data, names and
+  results are invented for demonstration purposes.\par}
+  \vspace{0.5cm}
+  {\large \today\par}
+\end{titlepage}
+
+\pagenumbering{roman}
+\tableofcontents
+\clearpage
+\pagenumbering{arabic}
+
+% ------------------------------------------------------------------ sections
+\section{Introduction}
+
+Small electronics enclosures, such as outdoor sensor hubs and network
+repeaters, are often sealed against dust and water. Fans are undesirable in
+these units because they wear out, draw power and let moisture in. The heat
+produced by the electronics therefore has to leave the enclosure by natural
+convection and radiation alone, usually through an aluminium fin array that
+forms one wall of the housing.
+
+Designers choose fin height, spacing and thickness mostly from tables and rules
+of thumb. These rules work well for large heat sinks in open air, but they are
+less reliable for the short, closely spaced fins typical of compact housings,
+where the boundary layers of neighbouring fins merge. This report describes a
+series of bench measurements on such arrays and compares them with a simple
+lumped model.
+
+The aims of the study were:
+\begin{enumerate}
+  \item to measure how the base temperature of a fin array rises over time for
+        a range of heater powers;
+  \item to find the heat transfer coefficient as a function of fin height and
+        of a weak forced air flow;
+  \item to check whether a single-node thermal model predicts the steady-state
+        temperature within a few kelvin.
+\end{enumerate}
+
+\section{Theory}
+
+\subsection{Lumped thermal model}
+
+The base plate and fins are treated as one body of heat capacity $C$ that
+exchanges heat with the surrounding air through an effective conductance
+$G = hA_{\mathrm{eff}}$. With a constant heater power $\dot Q$ the energy
+balance reads
+\begin{equation}
+  C\,\frac{\mathrm{d}\,\Delta T}{\mathrm{d}t} = \dot Q - G\,\Delta T,
+  \label{eq:balance}
+\end{equation}
+where $\Delta T = T_{\mathrm{base}} - T_\infty$. For a body that starts at
+ambient temperature, Equation~\eqref{eq:balance} has the solution
+\begin{equation}
+  \Delta T(t) = \frac{\dot Q}{G}\left(1 - e^{-t/\tau}\right),
+  \qquad \tau = \frac{C}{G}.
+  \label{eq:step}
+\end{equation}
+The steady-state rise $\Delta T_\infty = \dot Q/G$ and the time constant $\tau$
+can both be read from a measured heating curve.
+
+\subsection{Fin efficiency}
+
+Not all of the fin surface is at base temperature. For a straight fin of
+height $H$, thickness $b$ and thermal conductivity $k$, the classical fin
+efficiency is
+\begin{equation}
+  \eta_f = \frac{\tanh(mH)}{mH}, \qquad m = \sqrt{\frac{2h}{k\,b}},
+  \label{eq:eta}
+\end{equation}
+and the effective area becomes
+\begin{equation}
+  A_{\mathrm{eff}} = A_{\mathrm{base}} + \eta_f\,A_{\mathrm{fins}}.
+\end{equation}
+Since $h$ itself depends on the temperature difference in natural convection,
+Equations~\eqref{eq:step} and~\eqref{eq:eta} are solved iteratively.
+
+\subsection{Convection correlation}
+
+For the weak forced flow used in part of the tests, the measured coefficients
+are compared with a power law of the form
+\begin{equation}
+  h(u) = h_0 + c\,u^{n},
+  \label{eq:corr}
+\end{equation}
+where $h_0$ is the natural-convection value at rest and $c$ and $n$ are fitted
+constants. Values of $n$ between $0.5$ and $0.8$ are expected for laminar flow
+over short plates.
+
+\section{Experimental Setup}
+
+Six extruded aluminium fin arrays were cut to a common base of
+$80 \times 60$\,mm. A thin-film heater was bonded to the back of each base
+plate with a thermally conductive adhesive, and the back was insulated with
+30\,mm of closed-cell foam. Table~\ref{tab:samples} lists the geometries.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Fin array samples. All fins are straight and run the full width of
+  the base.}
+  \label{tab:samples}
+  \begin{tabular}{lccccc}
+    \toprule
+    Sample & Fins & Height $H$ [mm] & Thickness $b$ [mm] & Gap [mm] & Mass [g] \\
+    \midrule
+    A & 8  & 14 & 1.5 & 6.0 & 96  \\
+    B & 8  & 18 & 1.5 & 6.0 & 112 \\
+    C & 10 & 18 & 1.2 & 4.8 & 118 \\
+    D & 10 & 22 & 1.2 & 4.8 & 131 \\
+    E & 12 & 22 & 1.0 & 3.9 & 134 \\
+    F & 12 & 26 & 1.0 & 3.9 & 147 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Temperatures were logged with type-T thermocouples at the centre of the base,
+at two fin tips and in the free air 200\,mm away from the sample. The forced
+flow tests used a small open-circuit wind tunnel with a honeycomb straightener;
+air speed was set with a hot-wire probe placed upstream of the sample.
+Table~\ref{tab:instruments} summarises the instruments and their stated
+uncertainties.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Instruments and uncertainties.}
+  \label{tab:instruments}
+  \begin{tabular}{llr}
+    \toprule
+    Quantity & Instrument & Uncertainty \\
+    \midrule
+    Temperature    & Type-T thermocouple, 0.2\,mm wire & $\pm 0.3$\,K \\
+    Heater power   & Four-wire power meter              & $\pm 1$\,\%  \\
+    Air speed      & Hot-wire anemometer                & $\pm 0.05$\,m/s \\
+    Ambient        & Reference thermistor               & $\pm 0.1$\,K \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Each run started with the sample at room temperature. The heater was switched
+on at $t = 0$ and the temperatures were recorded once per second for 40
+minutes, which is long enough to reach at least $95\,\%$ of the final rise for
+every sample.
+
+\section{Results}
+
+Figures~\ref{fig:run1} onwards show one run per page. Each page combines the
+heating curves for four heater powers, the convection coefficient against air
+speed and the steady-state temperature field of the base plate, reconstructed
+from a grid of surface thermocouples. Taller fins lower the steady-state rise,
+as expected, but the gain becomes smaller once the fin tips drop to within a
+few kelvin of the ambient air.
+
+\clearpage
+\foreach \demoi in {1,...,\demofigures} {\demofigure{\demoi}}
+
+\section{Discussion}
+
+Table~\ref{tab:fit} compares the fitted time constants and steady-state rises
+with the predictions of the lumped model. The model reproduces the trend
+across all samples and stays within $2.5$\,K of the measured steady-state rise
+at 15\,W. It tends to overestimate the temperature of the densely finned
+samples E and F, which points to an underestimate of the convective
+coefficient in the narrow channels.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Measured and predicted values at $\dot Q = 15$\,W in still air.}
+  \label{tab:fit}
+  \begin{tabular}{lcccc}
+    \toprule
+    Sample & $\tau_{\mathrm{meas}}$ [min] & $\tau_{\mathrm{model}}$ [min]
+           & $\Delta T_{\mathrm{meas}}$ [K] & $\Delta T_{\mathrm{model}}$ [K] \\
+    \midrule
+    A & 7.9 & 8.3 & 41.2 & 42.0 \\
+    B & 8.4 & 8.6 & 36.5 & 37.9 \\
+    C & 8.6 & 9.0 & 35.1 & 36.4 \\
+    D & 9.1 & 9.3 & 31.8 & 33.6 \\
+    E & 9.0 & 9.6 & 30.9 & 33.2 \\
+    F & 9.5 & 9.9 & 28.7 & 31.1 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The power law of Equation~\eqref{eq:corr} fits the forced-flow data with an
+exponent of about $n = 0.62$ for every sample. The constant $c$ rises roughly
+linearly with fin height, so a single correlation with a height factor
+describes the whole set reasonably well. Radiation was not separated from
+convection in this study; with an untreated aluminium surface its share is
+estimated at well under ten percent.
+
+The main sources of error are the contact resistance of the heater bond and
+heat loss through the foam insulation. A separate calibration with the fins
+removed suggests that the latter accounts for about $3\,\%$ of the heater power
+at the highest temperatures.
+
+\section{Conclusions}
+
+The bench tests show that a one-node thermal model with a standard fin
+efficiency gives a useful first estimate of the steady-state temperature of a
+passively cooled enclosure wall. For short, closely spaced fins the model is
+conservative by a few kelvin. Increasing the fin height beyond about 22\,mm
+brings only a small further benefit for the base sizes tested here, while
+even a gentle air flow of 1\,m/s roughly doubles the heat transfer coefficient.
+
+Further work should include radiation explicitly, test anodised surfaces and
+repeat the measurements with the fins oriented horizontally, which is a common
+mounting position in practice.
+
+\end{document}

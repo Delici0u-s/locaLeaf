@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-01)
 
 - Firefox support (128 or newer): the same extension, with the engine in Firefox's background page.
 - Faster first compiles: the engine no longer asks the package server for files TeX Live doesn't have, and
@@ -13,9 +13,30 @@
 - A TeX run that crashes no longer leaves the engine broken until it restarts.
 - Compiling starts on the click: the editor's text is compiled while Overleaf still waits for the server to
   confirm your edits, and used if the server's text turns out the same (setting "Start compiling on the click").
+- With Overleaf's Auto compile on, the compile starts 0.5 s after you stop typing (setting) instead of Overleaf's
+  own 2.5–5 s wait, which exists only so a server compile doesn't miss your latest edit.
 - history-ot projects (Overleaf's newer document format): edits are applied as they arrive instead of fetching
   the document again before each compile, which saved two round trips to the server per compile. Docs with
   tracked changes are still fetched again.
+- Security (from an adversarial review; tests in `test/engine/security.mjs`, `test/e2e/security.mjs` and
+  `test/unit/security.test.ts`):
+  - Projects are isolated in the engine: only the compiling project is in its file system, the others (of any
+    site) wait in memory, and saved builds are kept per site. Before, a document could read other loaded projects
+    by absolute path or list them from Lua.
+  - Scripts in an Overleaf page can only move the progress chip; before, they could change any setting, including
+    the package server. A tab works only on its own project, and its Stop restarts the engine only when the engine
+    works for that tab.
+  - File names and project ids that would reach outside the project's folder are refused.
+  - Every request is checked against the exact enabled origin (before: only the first, so another port of an
+    enabled host could use the others).
+  - CTAN archives are used only if their sha512 matches TeX Live's package list, now shipped in
+    `config/texlive-files.json.gz`; downloads and unpacking have size limits.
+  - The package server and the CTAN mirror must be `https` (or `http` on localhost). Saved package-server files
+    are tied to the server they came from (the caches are rebuilt once after this update).
+  - Source changes are detected with SHA-256 instead of a 32-bit hash.
+  - Enabling a plain-`http` site (other than localhost) asks for confirmation.
+  - `npm run package` never includes test hooks, and refuses to replace an existing release unless `--force`.
+- The TeX Live bundle ships gzipped in its parts (271 → 233 MB unpacked), under addons.mozilla.org's 250 MiB limit.
 - Fixed: during the warm-up race, a server answer without a PDF ("A previous compile is still running") won
   over the local PDF. Only a finished server PDF counts now.
 

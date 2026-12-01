@@ -13,7 +13,7 @@
   `npm run test:e2e:firefox`. addons-linter: 0 errors (the bundle ships in 64 MB parts: AMO refuses files over 100 MB).
 - [ ] Before releasing: sign the Firefox zip on addons.mozilla.org (unlisted, `web-ext sign --channel=unlisted`, needs
   the author's AMO API key) and attach the signed `.xpi` to the release as `localeaf-firefox-<version>.xpi`.
-- [ ] Before releasing: re-record the README GIF (`docs/media/race.gif`) with overleaf.com as the server side
+- [x] Before releasing: re-record the README GIF (`docs/media/race.gif`) with overleaf.com as the server side
   instead of a self-hosted server (done by the author).
 
 ## Requested (2026-11-23)

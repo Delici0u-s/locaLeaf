@@ -4,10 +4,12 @@ A browser extension that compiles your Overleaf projects on your own computer in
 server. You keep editing in Overleaf as usual, collaborators included, and the PDF appears in Overleaf's own
 preview. No TeX installation needed: TeX Live 2026 runs inside the extension as WebAssembly.
 
-![The same edit to a thesis, compiled with LocaLeaf (left) and on a self-hosted Overleaf server (right): the local PDF is ready after about 7 s, the server's after about 23 s](docs/media/race.gif)
+![The same edit compiled with LocaLeaf (left) and on overleaf.com (right), Auto compile on, with a clock. Typed in the overleaf.com tab: LocaLeaf's PDF is ready 4.9 s after the last keystroke, overleaf.com's after 9.2 s. Typed in the LocaLeaf tab: 4.4 s against 9.8 s](docs/media/race.gif)
 
-*The same edit to a thesis: LocaLeaf (left) has the new PDF after about 7 s, the self-hosted server (right)
-after about 23 s.*
+*The same edit compiled with LocaLeaf (left) and on overleaf.com (right), Auto compile on. With the change
+coming from the server side (typed in the right instance), LocaLeaf shows the new PDF 4.9 s after the last
+keystroke, overleaf.com after 9.2 s. With the change typed locally in the LocaLeaf tab: 4.4 s against 9.8 s.
+Exact times depend on your hardware and the server's load.*
 
 > [!NOTE]
 > **AI notice:** this project was written largely with generative AI (Anthropic Claude). The code has not
@@ -98,12 +100,23 @@ Your documents stay in your browser. LocaLeaf talks to your Overleaf server like
 only other traffic fetches TeX packages and fonts that aren't in the bundled TeX Live "recommended"
 collection, once each, then cached:
 
-1. from TeXlyre's TeX Live file server. The request contains only the file name, e.g. `IEEEtran.cls`;
-2. if that server doesn't have it, the whole TeX Live package from a CTAN mirror.
+1. from TeXlyre's TeX Live file server. The request contains only the file name, e.g. `IEEEtran.cls`.
+   That is any name a document asks for and the bundle lacks, so a misspelled `\input` or a font name reaches the
+   server too. Its files run in your compiles, so LocaLeaf trusts it: only `https` servers can be set;
+2. if that server doesn't have it, the whole TeX Live package from a CTAN mirror. Only an archive whose sha512
+   matches TeX Live's own package list (shipped with LocaLeaf) is used, so a mirror can't change what runs.
 
 To stay offline, open the popup's settings under **Packages outside the built-in bundle**, clear
 **Package server** and turn off **Download whole TeX Live packages from CTAN**. Projects that need more than
 the bundle then compile on your server.
+
+### What a page or another site can't do
+
+Projects are kept apart: while a project compiles, it is the only one in the engine's file system, so a document
+(or a collaborator who wrote it) can't read your other projects, of any site. Scripts in an Overleaf page can only
+move LocaLeaf's progress chip and compile that page's own project; settings change only in the popup. File names
+that would reach outside a project are refused. Enabling a site over plain `http` (other than this computer) asks
+first, since anyone on the network path could change its pages.
 
 ## Settings
 
