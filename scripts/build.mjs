@@ -5,6 +5,7 @@
 import { cpSync, existsSync, linkSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync, copyFileSync, openSync, readSync, closeSync } from 'node:fs'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
+import { gzipSync } from 'node:zlib'
 import { build } from 'esbuild'
 import { ROOT, readJson } from './lib.mjs'
 import { hostPattern } from '../extension/src/shared/patterns.mjs'
@@ -62,16 +63,17 @@ const parts = {}
 for (const name of names) {
   const size = statSync(join(vendor, name)).size
   if (size > partBytes) {
-    // too big for one file (addons.mozilla.org): name.part0, name.part1, …; the engine worker joins them
+    // too big for one file (addons.mozilla.org): name.part0, name.part1, …, each gzipped (the bundle's own LZ4
+    // leaves a third to gain, and addons.mozilla.org limits the unpacked size); the engine worker joins them
     const count = Math.ceil(size / partBytes)
     const fd = openSync(join(vendor, name), 'r')
     const buf = Buffer.alloc(partBytes)
     for (let i = 0; i < count; i++) {
       const n = readSync(fd, buf, 0, partBytes, i * partBytes)
-      writeFileSync(join(assets, `${name}.part${i}`), buf.subarray(0, n))
+      writeFileSync(join(assets, `${name}.part${i}`), gzipSync(buf.subarray(0, n), { level: engine.assetGzipLevel }))
     }
     closeSync(fd)
-    parts[name] = { count, size }
+    parts[name] = { count, size, gzip: true }
     continue
   }
   try { linkSync(join(vendor, name), join(assets, name)) } catch { copyFileSync(join(vendor, name), join(assets, name)) }

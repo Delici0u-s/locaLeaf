@@ -16,8 +16,10 @@
     "texlive-recommended"
   ],
   "maxAssetMB": 64,
-  "$maxAssetMB": "Engine files larger than this are shipped in parts (name.part0, name.part1, …, listed in busytex/parts.json) and joined again when the engine loads them: addons.mozilla.org refuses add-ons with a file over 100 MB.",
+  "$maxAssetMB": "Engine files larger than this are shipped in parts (name.part0, name.part1, …, listed in busytex/parts.json) and joined (and gunzipped) again when the engine loads them: addons.mozilla.org refuses add-ons with a file over 100 MB.",
   "assetParts": "parts.json",
+  "assetGzipLevel": 9,
+  "$assetGzipLevel": "zlib level for the gzipped parts (9: smallest; addons.mozilla.org limits the unpacked add-on to 250 MiB).",
   "texliveYear": 2026,
   "$texliveYear": "TeX Live release inside the engine bundle (shown when a project's server image uses another year)."
 }

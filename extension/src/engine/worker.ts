@@ -174,12 +174,12 @@ const formats = new FormatCache({
 })
 
 /** Engine files shipped in parts (scripts/build.mjs, engine.json maxAssetMB) are joined again on the fly: a fetch of
- *  the file streams its parts one after the other. Without a parts list (the engine tests use the vendor folder)
+ *  the file streams its parts one after the other, gunzipped when the build gzipped them. Without a parts list (the engine tests use the vendor folder)
  *  nothing changes. */
 async function joinSplitAssets(basePath: string, partsFile: string | undefined) {
   if (!partsFile) return
   const res = await fetch(`${basePath}/${partsFile}`).catch(() => null)
-  const parts: Record<string, { count: number; size: number }> = res?.ok ? await res.json() : {}
+  const parts: Record<string, { count: number; size: number; gzip?: boolean }> = res?.ok ? await res.json() : {}
   if (!Object.keys(parts).length) return
   const plainFetch = self.fetch.bind(self)
   self.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
@@ -193,7 +193,8 @@ async function joinSplitAssets(basePath: string, partsFile: string | undefined) 
         if (i === split.count) { controller.close(); return }
         const part = await plainFetch(`${url.href}.part${i++}`, init)
         if (!part.ok) throw new Error(`${part.status}: ${part.url}`)
-        controller.enqueue(new Uint8Array(await part.arrayBuffer()))
+        const bytes = split.gzip ? new Response(part.body!.pipeThrough(new DecompressionStream('gzip'))) : part
+        controller.enqueue(new Uint8Array(await bytes.arrayBuffer()))
       },
     })
     return Promise.resolve(new Response(body, { headers: { 'Content-Length': String(split.size) } }))
