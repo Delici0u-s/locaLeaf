@@ -88,7 +88,8 @@ mkdirSync(join(DIST, 'icons'), { recursive: true })
 copyFileSync(LOGO, join(DIST, 'icons/localeaf.svg'))
 for (const [size, rel] of Object.entries(manifest.icons ?? {})) {
   try {
-    execFileSync('magick', ['-background', 'none', '-density', String(Math.max(72, Number(size) * 8)), LOGO, '-resize', `${size}x${size}`, '-gravity', 'center', '-extent', `${size}x${size}`, join(DIST, rel)])
+    // no time stamps in the PNGs: rebuilds are byte-identical (addons.mozilla.org compares them with the source)
+    execFileSync('magick', ['-background', 'none', '-density', String(Math.max(72, Number(size) * 8)), LOGO, '-resize', `${size}x${size}`, '-gravity', 'center', '-extent', `${size}x${size}`, '-define', 'png:exclude-chunks=date,time', join(DIST, rel)])
   } catch (e) {
     console.error(`rendering ${rel} needs ImageMagick ("magick"): ${e.message}`)
     process.exit(1)
