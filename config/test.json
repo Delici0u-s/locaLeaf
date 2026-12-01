@@ -13,6 +13,7 @@
     "e2e-ui": 420000,
     "e2e-firefox": 600000,
     "e2e-early": 600000,
+    "e2e-early-adversarial": 1800000,
     "engine-preamble": 1500000
   },
   "step": {
@@ -33,6 +34,12 @@
   "earlyEditLatencyMs": 3000,
   "$earlyEditLatencyMs": "test/e2e/early.mjs delays every websocket frame the page sends by this, like a distant server: the early compile then has a lead to show, and a collaborator's edit (sent within Overleaf's flush delay, at most 2 s) reaches the server while the click's edit is still on its way.",
   "earlyRuns": 3,
+  "overleafPendingOpMaxWaitMs": 10000,
+  "$overleafPendingOpMaxWaitMs": "How long Overleaf waits for pending edits to be saved before it sends a compile request anyway (PENDING_OP_MAX_WAIT in features/pdf-preview/util/compiler.ts). test/e2e/early-adversarial.mjs delays edits longer than this.",
+  "earlyQuietMs": 3000,
+  "$earlyQuietMs": "test/e2e/early-adversarial.mjs: how long no compile may start before a page counts as settled; also the pause that makes a separate undo step and lets the editor hear of a settings change.",
+  "largePasteLines": 3000,
+  "$largePasteLines": "Lines of the large paste in test/e2e/early-adversarial.mjs.",
   "$earlyRuns": "Compiles with and without the early compile in test/e2e/early.mjs (their medians are compared).",
   "firefoxBackgroundIdleMs": 15000,
   "$firefoxBackgroundIdleMs": "Firefox's background idle limit in the Firefox e2e test (normally 30 s). Shorter, so the slow compile and the wait between compiles check that the background page running the engine is kept alive; it must stay above the keep-alive interval (KEEP_ALIVE_MS in background.ts, 10 s).",

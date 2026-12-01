@@ -79,7 +79,7 @@ async function editAndCompile(p, logs, text) {
   const line = await compiled(logs, n)
   await h.waitFor('the compile response', () => p.evaluate(() => window.__olrTimes.response))
   const ms = (await p.evaluate(() => window.__olrTimes.response)) - t
-  return { line, ms, early: /started on the click/.test(line), again: /compiled again/.test(line), logs: logs.slice(n) }
+  return { line, ms, early: /started on the click/.test(line), again: /wasn't reusable/.test(line), logs: logs.slice(n) }
 }
 
 async function open(projectId, label, latency = true) {
@@ -132,13 +132,24 @@ try {
       const v = get(key)
       if (key !== viewKey || !v) return v
       window.__olrFaked = true
-      return { state: { doc: { toString: () => v.state.doc.toString().replace('\\end{document}', 'FAKEEARLY\n\\end{document}') } } }
+      return { state: { doc: { toString: () => v.state.doc.toString().replace('\\end{document}', 'FAKEEARLY\\typeout{FAKEEARLY}\n\\end{document}') } } }
     }
   }, { store: page.store, viewKey: page.editorViewKey })
   const c = await editAndCompile(p, logs, ' REALTEXT.')
   await check('the early compile ran on the faked text', await p.evaluate(() => window.__olrFaked === true) && c.logs.some(l => /compile clicked/.test(l)), c.logs.join(' | '))
   await check('it was not used: compiled again', c.again && /locally: success/.test(c.line), c.line)
   await check('the PDF shows the server\'s text', await pdfHas(p, 'REALTEXT') && !(await pdfText(p)).includes('FAKEEARLY'))
+  // no edit at all: Overleaf asks at once, while the early compile of the faked text may still run (as when a
+  // doc is opening and the editor still shows the previous one)
+  for (let r = 0; r < 2; r++) {
+    const n = logs.length
+    await p.locator(page.compileButton).first().click()
+    const line = await compiled(logs, n)
+    await check(`no edit (click ${r + 1}): an early compile ran`, logs.slice(n).some(l => /compile clicked/.test(l)), logs.slice(n).join(' | '))
+    // the log of the compile Overleaf got (the PDF on screen may still be the previous one)
+    const answered = await p.evaluate(() => window.__localeaf.lastCompile()?.log ?? '')
+    await check(`no edit (click ${r + 1}): Overleaf gets the server's text, not the editor's`, /locally: success/.test(line) && answered.length > 0 && !answered.includes('FAKEEARLY'), line)
+  }
   await p.close()
 
   h.step('3. a collaborator types while the edit is on its way')
@@ -151,7 +162,7 @@ try {
   // Overleaf sends the collaborator's edit within its flush delay (at most 2 s), before mine arrives
   const mine = await compiled(one.logs, n)
   await check('mine: compiled locally', /locally: success/.test(mine), mine)
-  await check('mine: the early compile (without the collaborator\'s edit) isn\'t used', /compiled again/.test(mine), mine)
+  await check('mine: the early compile (without the collaborator\'s edit) isn\'t used', /wasn't reusable/.test(mine), mine)
   await check('mine: the PDF has both edits', await pdfHas(one.p, 'MINETEXT', 'COLLABTEXT'))
   // whatever happened above, the next compile of the converged text must show both
   const n2 = one.logs.length

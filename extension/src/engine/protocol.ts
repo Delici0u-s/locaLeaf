@@ -76,6 +76,8 @@ export interface CompileOptions {
   compiler: Compiler
   draft: boolean
   stopOnFirstError: boolean
+  /** The page's early compile (settings.earlyCompile): background follow-up work waits for the real request. */
+  early?: boolean
 }
 
 export interface CompileMessage extends CompileOptions {

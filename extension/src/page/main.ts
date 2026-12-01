@@ -297,6 +297,10 @@ async function compileLocally(state: LocalRun, t0: number, body: any): Promise<R
     const options: CompileOptions = { main, compiler, draft: !!body.draft, stopOnFirstError: !!body.stopOnFirstError }
     lastOptions = options
     if (state.abandoned) throw new Error('abandoned after the time limit')
+    // An early compile still on its way: let it finish first, so this compile's sync is the last word on the
+    // texts it overrode (its outcome doesn't matter; the engine compares by content).
+    await early?.done
+    if (state.stopped || state.abandoned) throw new Error('stopped while the early compile ran')
     const result = await compileWithEngine(options)
     if (state.stopped) throw new Error('stopped') // finished anyway (e.g. it was still queued): discard it
     if (result.missingFonts.length && settings?.serverOnMissingFonts) {
@@ -321,7 +325,7 @@ async function compileLocally(state: LocalRun, t0: number, body: any): Promise<R
       return json(compileResponse(store, build, result))
     }
     live('idle', `last compile: ${result.status === 'success' ? 'done' : result.status}${result.errors ? `, ${result.errors} error${result.errors > 1 ? 's' : ''}` : ''}, ${(result.ms / 1000).toFixed(1)} s (local)`)
-    const lead = earlyLead === null ? '' : result.cached ? `; started on the click, ${Math.round(earlyLead)} ms before Overleaf asked` : '; the early compile had other text, compiled again'
+    const lead = earlyLead === null ? '' : result.cached ? `; started on the click, ${Math.round(earlyLead)} ms before Overleaf asked` : '; the early compile wasn\'t reusable (other text or options), compiled normally'
     log(`compiled ${main} locally: ${result.status}, ${result.passes.length} passes, engine ${Math.round(result.ms)} ms, total ${Math.round(performance.now() - t0)} ms${result.cached ? ' (unchanged)' : ''}${lead}`)
     ext({ type: 'status', state: 'local', detail: `last compile ${result.status} in ${(result.ms / 1000).toFixed(1)} s`, projectId, ms: performance.now() - t0, cached: result.cached }).catch(() => undefined)
     return json(compileResponse(store, build, result))
@@ -358,6 +362,8 @@ function noticeTexLiveYear(local: number) {
   }
 }
 
+/** `overrides` (doc id → text): an early compile of text the server hasn't confirmed. It isn't retried: if the
+ *  engine restarted or another tab synced meanwhile, the real request's normal compile follows anyway. */
 async function compileWithEngine(options: CompileOptions, overrides?: ReadonlyMap<string, string>): Promise<CompileResult> {
   for (let attempt = 0; attempt < 2; attempt++) {
     if (mirror!.broken) await restartMirror()
@@ -368,7 +374,7 @@ async function compileWithEngine(options: CompileOptions, overrides?: ReadonlyMa
       reply = await ext<CompileReply>({ type: 'compile', projectId, clientId, sync, options, expectEpoch: knownEpoch })
     } catch (e: any) {
       // The engine crashed (e.g. out of memory) and was restarted: try once more on the fresh engine.
-      if (attempt === 0 && /engine crashed and was restarted/.test(String(e?.message))) {
+      if (attempt === 0 && !overrides && /engine crashed and was restarted/.test(String(e?.message))) {
         log(String(e.message))
         knownEpoch = null
         continue
@@ -377,6 +383,7 @@ async function compileWithEngine(options: CompileOptions, overrides?: ReadonlyMa
     }
     if (reply.kind === 'epochMismatch') {
       knownEpoch = null
+      if (overrides) throw new Error('the engine changed hands meanwhile')
       continue
     }
     commit()
@@ -394,7 +401,7 @@ async function compileWithEngine(options: CompileOptions, overrides?: ReadonlyMa
 
 /** The options of the last compile request: an early compile assumes the next one asks the same. */
 let lastOptions: CompileOptions | null = null
-let early: { started: number } | null = null
+let early: { started: number; done: Promise<void> } | null = null
 /** When the last early compile started, until the next compile request takes it (for the log). */
 let earlyStarted: number | null = null
 /** How long the early compile ran before Overleaf's request came (for the log), or null if there was none. */
@@ -414,17 +421,18 @@ function compileIntent() {
   if (typeof docId !== 'string' || typeof text !== 'string' || !mirror.hasDoc(docId)) return
   // nothing the server doesn't have yet: Overleaf asks right away and the engine has the project already
   if (text === mirror.docText(docId)) return
-  const run = { started: performance.now() }
-  early = run
-  earlyStarted = run.started
   log('compile clicked: compiling the editor\'s text before the server confirmed it')
   live('compiling', 'compiling locally')
-  compileWithEngine(lastOptions, new Map([[docId, text]]))
+  const started = performance.now()
+  const done = compileWithEngine({ ...lastOptions, early: true }, new Map([[docId, text]]))
     .then(r => log(`early compile: ${r.status}, engine ${Math.round(r.ms)} ms`), e => { knownEpoch = null; log('early compile failed (the normal compile follows):', e) })
     .finally(() => {
       if (early === run) early = null
-      if (!compiling) live('idle', 'compiled the editor\'s text; waiting for Overleaf to ask for it')
+      if (!compiling) live('idle', 'ready to compile')
     })
+  const run = { started, done }
+  early = run
+  earlyStarted = started
 }
 
 const isCompileKey = (e: KeyboardEvent) => !e.shiftKey && !e.altKey && Object.entries(overleafPage.compileKeys).some(([mod, keys]) => (e as any)[mod] && (keys as string[]).includes(e.key))

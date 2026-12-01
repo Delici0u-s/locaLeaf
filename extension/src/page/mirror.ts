@@ -307,14 +307,15 @@ export class ProjectMirror {
   }
 
   /** What the engine needs to match the project. Call commit() once the engine has it. `overrides` replaces docs'
-   *  text (doc id → text, e.g. the editor's text not yet confirmed by the server); the key holds the text itself,
-   *  so a later sync of any other text for that path always sends it again. */
+   *  text (doc id → text, e.g. the editor's text not yet confirmed by the server). Their paths are forgotten at
+   *  once (not at commit), so the next sync sends the mirror's text for them again, even if this one is still on
+   *  its way or fails after reaching the engine. */
   takeSync(reset: boolean, overrides?: ReadonlyMap<string, string>): { sync: SyncPayload; commit: () => void } {
     const current = new Map<string, { key: string; content: string | Uint8Array }>()
     for (const [id, d] of this.docs) {
       const path = this.pathOf(id)
       const over = overrides?.get(id)
-      if (path) current.set(path, over === undefined ? { key: `d:${id}:${d.rev}`, content: d.text } : { key: `e:${id}:${over}`, content: over })
+      if (path) current.set(path, over === undefined ? { key: `d:${id}:${d.rev}`, content: d.text } : { key: `e:${id}`, content: over })
     }
     for (const [id, bytes] of this.files) {
       const e = this.entities.get(id)
@@ -324,7 +325,9 @@ export class ProjectMirror {
     const base = reset ? new Map<string, string>() : this.synced
     const writes = [...current].filter(([p, c]) => base.get(p) !== c.key).map(([path, c]) => ({ path, content: c.content }))
     const deletes = reset ? [] : [...base.keys()].filter(p => !current.has(p))
-    const next = new Map([...current].map(([p, c]) => [p, c.key]))
+    const overridden = [...current].filter(([, c]) => c.key.startsWith('e:')).map(([p]) => p)
+    const next = new Map([...current].filter(([p]) => !overridden.includes(p)).map(([p, c]) => [p, c.key]))
+    for (const p of overridden) this.synced.delete(p)
     return { sync: { reset, writes, deletes }, commit: () => { this.synced = next } }
   }
 

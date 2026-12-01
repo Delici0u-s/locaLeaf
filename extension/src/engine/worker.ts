@@ -31,6 +31,8 @@ interface ProjectState {
   lastUsed: number
   /** Bumped whenever the sources change or the project compiles (background work checks it). */
   version: number
+  /** An early compile's background follow-up (fast preamble), started once a real request reuses its result. */
+  afterEarly?: () => void
 }
 
 let pipeline: any = null
@@ -333,6 +335,10 @@ async function compile(msg: CompileMessage): Promise<CompileResult> {
     return { status: 'failure', files: {}, passes: [], errors: 0, ms: 0, cached: false, outputDir: '', projectRoot: root, missingFonts: [], missingPackages: [], needsShellEscape: false, message: `main document ${msg.main} not found in project` }
   }
   if (!st.dirty && st.lastKey === optionsKey && st.lastResult) {
+    if (!msg.early) {
+      st.afterEarly?.()
+      st.afterEarly = undefined
+    }
     return { ...st.lastResult, files: { ...cloneFiles(st.lastResult.files) }, cached: true, ms: performance.now() - t0 }
   }
 
@@ -442,7 +448,11 @@ async function compile(msg: CompileMessage): Promise<CompileResult> {
   const preamble = msg.compiler !== 'pdflatex' || !settings.preambleCache ? undefined : usedFormat ? 'used' : formats.note(msg.projectId)
   const result: CompileResult = { status, files, passes, errors, ms: performance.now() - t0, cached: false, outputDir: outDirRel, projectRoot: root, missingFonts: fonts, missingPackages: packages, needsShellEscape: needsShellEscape(finalLog), ...(preamble ? { preamble } : {}) }
   st.version++
-  formats.afterCompile(ctx, { success: status === 'success', converged, usedFormat })
+  // An early compile (the page compiles the editor's text before Overleaf asks) mustn't start background work that
+  // the real request would then wait for: it starts when the real request reuses this result.
+  const after = () => formats.afterCompile(ctx, { success: status === 'success', converged, usedFormat })
+  st.afterEarly = msg.early ? after : undefined
+  if (!msg.early) after()
   st.dirty = false
   st.lastKey = optionsKey
   st.lastResult = { ...result, files: cloneFiles(files) }
