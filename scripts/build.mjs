@@ -4,7 +4,7 @@
 // prompt is needed (some browsers never show it; the e2e tests can't click it). The CTAN mirror is added too.
 import { cpSync, existsSync, linkSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync, copyFileSync, openSync, readSync, closeSync } from 'node:fs'
 import { join } from 'node:path'
-import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
 import { build } from 'esbuild'
 import { ROOT, readJson } from './lib.mjs'
@@ -27,6 +27,13 @@ const builtInSites = (process.env.LOCALEAF_SITES !== undefined ? process.env.LOC
 // permission prompt. LocaLeaf still only runs on the sites you enable.
 const anySite = process.env.LOCALEAF_ANY_SITE !== undefined ? process.env.LOCALEAF_ANY_SITE === '1' : localConfig.anySite === true
 
+// Engine files the Firefox build leaves out and downloads on first use, unmodified, checked against their SHA-256
+// (addons.mozilla.org: 250 MiB limit, and third-party files must stay byte-for-byte as released). LOCALEAF_ASSET_URL
+// overrides where from (the tests serve vendor/busytex themselves).
+const downloads = firefox?.downloadAssets ?? []
+const assetUrl = (process.env.LOCALEAF_ASSET_URL ?? engine.assetDownloadUrl).replace('{version}', engine.busytexVersion)
+const assetHosts = downloads.length ? [...new Set([new URL(assetUrl).origin, ...(process.env.LOCALEAF_ASSET_URL ? [] : engine.assetRedirectHosts)])] : []
+
 const vendor = join(ROOT, engine.vendorDir)
 if (!existsSync(join(vendor, '.version'))) {
   console.error(`engine assets missing in ${engine.vendorDir}: run "npm run assets" first`)
@@ -41,7 +48,7 @@ const TEST_HOOKS = process.env.OLR_TEST_HOOKS === '1'
 // Test builds also change some setting defaults (config/test.json "extensionDefaults"), e.g. so tests that
 // check local-only compiling aren't raced by the server; a test that needs the real default sets it.
 const settingsOverrides = TEST_HOOKS ? readJson('config/test.json').extensionDefaults ?? {} : {}
-const common = { bundle: true, target: firefox?.esbuildTarget ?? 'chrome120', sourcemap: 'linked', logLevel: 'warning', legalComments: 'eof', define: { __TEST_HOOKS__: String(TEST_HOOKS), __SETTINGS_OVERRIDES__: JSON.stringify(settingsOverrides), __BUILTIN_SITES__: JSON.stringify(builtInSites) } }
+const common = { bundle: true, target: firefox?.esbuildTarget ?? 'chrome120', sourcemap: 'linked', logLevel: 'warning', legalComments: 'eof', define: { __TEST_HOOKS__: String(TEST_HOOKS), __SETTINGS_OVERRIDES__: JSON.stringify(settingsOverrides), __BUILTIN_SITES__: JSON.stringify(builtInSites), __ASSET_HOSTS__: JSON.stringify(assetHosts) } }
 await Promise.all([
   build({ ...common, entryPoints: [join(SRC, 'background/background.ts')], outfile: join(DIST, 'background.js'), format: 'esm' }),
   build({ ...common, entryPoints: [join(SRC, 'content/content.ts')], outfile: join(DIST, 'content.js'), format: 'iife' }),
@@ -52,7 +59,7 @@ await Promise.all([
 ])
 cpSync(join(ROOT, 'extension/static'), DIST, { recursive: true })
 cpSync(join(ROOT, 'config/font-index.json'), join(DIST, 'font-index.json'))
-cpSync(join(ROOT, 'config/texlive-files.json.gz'), join(DIST, 'texlive-files.json.gz'))
+cpSync(join(ROOT, 'config/texlive-files.json'), join(DIST, 'texlive-files.json'))
 
 // Engine assets: only what config/engine.json lists (hard links when possible; they're large).
 const assets = join(DIST, 'busytex')
@@ -62,6 +69,11 @@ const partBytes = engine.maxAssetMB * 1024 * 1024
 const parts = {}
 for (const name of names) {
   const size = statSync(join(vendor, name)).size
+  if (downloads.includes(name)) {
+    const sha256 = createHash('sha256').update(readFileSync(join(vendor, name))).digest('hex')
+    parts[name] = { download: assetUrl.replace('{name}', encodeURIComponent(name)), sha256, size }
+    continue
+  }
   if (size > partBytes) {
     // too big for one file (addons.mozilla.org): name.part0, name.part1, …, each gzipped (the bundle's own LZ4
     // leaves a third to gain, and addons.mozilla.org limits the unpacked size); the engine worker joins them
@@ -83,23 +95,17 @@ writeFileSync(join(assets, engine.assetParts), JSON.stringify(parts))
 const manifest = JSON.parse(readFileSync(join(ROOT, 'extension/manifest.json'), 'utf8'))
 
 // Icons: the manifest lists the PNG sizes; each is rendered from the one SVG (square, centred, transparent).
-const LOGO = join(ROOT, 'extension/icons/localeaf.svg')
+// Icons: rendered once from localeaf.svg and committed (extension/icons/localeaf-<size>.png), so the build needs no
+// image tools and is byte-for-byte reproducible.
 mkdirSync(join(DIST, 'icons'), { recursive: true })
-copyFileSync(LOGO, join(DIST, 'icons/localeaf.svg'))
-for (const [size, rel] of Object.entries(manifest.icons ?? {})) {
-  try {
-    // no time stamps in the PNGs: rebuilds are byte-identical (addons.mozilla.org compares them with the source)
-    execFileSync('magick', ['-background', 'none', '-density', String(Math.max(72, Number(size) * 8)), LOGO, '-resize', `${size}x${size}`, '-gravity', 'center', '-extent', `${size}x${size}`, '-define', 'png:exclude-chunks=date,time', join(DIST, rel)])
-  } catch (e) {
-    console.error(`rendering ${rel} needs ImageMagick ("magick"): ${e.message}`)
-    process.exit(1)
-  }
-}
-manifest.version = pkg.version ?? manifest.version
+for (const rel of new Set([...Object.values(manifest.icons ?? {}), 'icons/localeaf.svg'])) copyFileSync(join(ROOT, 'extension', rel), join(DIST, rel))
+// package.json "0.2.1-mozilla.3" (a resubmission of 0.2.1) → manifest "0.2.1.3": browsers take up to four numbers
+manifest.version = (pkg.version ?? manifest.version).replace(/^(\d+\.\d+\.\d+)-[a-z]+\.(\d+)$/, '$1.$2')
+if (!/^\d+(\.\d+){0,3}$/.test(manifest.version)) throw new Error(`version ${pkg.version} doesn't map to a browser version`)
 if (builtInSites.length) {
   const mirror = new URL(readJson('config/settings.defaults.json').ctanMirror).origin
   // access granted up front; the background registers the page scripts for them (like for sites enabled in the popup)
-  manifest.host_permissions = [...new Set([...(manifest.host_permissions ?? []), ...builtInSites.map(hostPattern), hostPattern(mirror)])]
+  manifest.host_permissions = [...new Set([...(manifest.host_permissions ?? []), ...builtInSites.map(hostPattern), hostPattern(mirror), ...assetHosts.map(hostPattern)])]
   console.log(`built-in sites: ${builtInSites.join(', ')}`)
 }
 if (anySite) {

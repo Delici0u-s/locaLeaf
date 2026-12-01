@@ -42,6 +42,9 @@ install. To try it:
 - **Permanently, in Firefox Developer Edition, Nightly or ESR:** set `xpinstall.signatures.required` to `false`
   in `about:config`, then open the `.xpi` (drag it into a window).
 
+The Firefox version downloads TeX Live (about 190 MB) once, on first use, instead of shipping it: Firefox
+Add-ons limits an add-on's size. Turning LocaLeaf on for a site asks for access to GitHub for that download.
+
 ## Getting started
 
 1. Open a project in Overleaf.

@@ -39,7 +39,7 @@ const results = []
 let failed = 0
 try {
   const init = await page.evaluate(o => window.engine.init(o), {
-    basePath: '/vendor/busytex', bundles: engineCfg.bundles, remoteEndpoint: defaults.remoteEndpoint, fontIndexUrl: '/config/font-index.json', texliveIndexUrl: '/config/texlive-files.json.gz', ctanMirror: `${server.origin}/ctan`, settings: defaults.engine,
+    basePath: '/vendor/busytex', bundles: engineCfg.bundles, remoteEndpoint: defaults.remoteEndpoint, fontIndexUrl: '/config/font-index.json', texliveIndexUrl: '/config/texlive-files.json', ctanMirror: `${server.origin}/ctan`, settings: defaults.engine,
   })
   h.step(`engine ready in ${(init.ms / 1000).toFixed(1)}s`)
 
@@ -108,7 +108,7 @@ try {
     await page.reload()
     await page.waitForFunction(() => window.engineReady)
     await page.evaluate(o => window.engine.init(o), {
-      basePath: '/vendor/busytex', bundles: engineCfg.bundles, remoteEndpoint: defaults.remoteEndpoint, fontIndexUrl: '/config/font-index.json', texliveIndexUrl: '/config/texlive-files.json.gz', ctanMirror: `${server.origin}/ctan`, settings: defaults.engine,
+      basePath: '/vendor/busytex', bundles: engineCfg.bundles, remoteEndpoint: defaults.remoteEndpoint, fontIndexUrl: '/config/font-index.json', texliveIndexUrl: '/config/texlive-files.json', ctanMirror: `${server.origin}/ctan`, settings: defaults.engine,
     })
     const restored = (await page.evaluate(() => window.engine.prints())).find(l => /^restored \d+ cached files/.test(l)) ?? ''
     await page.evaluate(() => window.engine.sync('after-restart', [{ path: 'main.tex', url: '/projects/fonts-fira/main.tex' }], { reset: true }))

@@ -6,6 +6,7 @@ import type { CompileMessage, CompileResult, EngineSettings, FromWorker, SyncMes
 import { kpseFormat, packageFiles } from './ctan'
 import { FormatCache, type CompileContext } from './format-cache'
 import { isSafeEngineProjectId, isSafePath } from '../shared/safe-path'
+import { ASSET_CACHE, assetCacheKey, readParts } from './assets'
 import { applyDraft, bibtexKey, countErrors, dirname, extname, fontKey, hashBytes, joinPath, missingFiles, missingFonts, missingPackages, needsShellEscape, packageServerKey, sameSnapshot, skipLookup } from './latexmk'
 
 // Typed loosely: the project compiles with the DOM lib, not WebWorker.
@@ -48,7 +49,7 @@ let fontIndexUrl = ''
 let fontIndex: Promise<{ names: Record<string, string[]> } | null> | null = null
 let ctanMirror = ''
 let texliveIndexUrl = ''
-/** config/texlive-files.json.gz: file → TeX Live package, the kpathsea formats whose files are all listed, and each
+/** config/texlive-files.json: file → TeX Live package, the kpathsea formats whose files are all listed, and each
  *  package archive's sha512. */
 interface TexliveIndex { files: Record<string, string>; formats: number[]; /** package → sha512 of its archive */ checksums?: Record<string, string> }
 let texliveIndex: Promise<TexliveIndex | null> | null = null
@@ -174,12 +175,12 @@ const formats = new FormatCache({
 })
 
 /** Engine files shipped in parts (scripts/build.mjs, engine.json maxAssetMB) are joined again on the fly: a fetch of
- *  the file streams its parts one after the other, gunzipped when the build gzipped them. Without a parts list (the engine tests use the vendor folder)
+ *  the file streams its parts one after the other, gunzipped when the build gzipped them. Files the build left out
+ *  (downloaded by the engine host, see assets.ts) come from CacheStorage. Without a parts list (the engine tests use the vendor folder)
  *  nothing changes. */
 async function joinSplitAssets(basePath: string, partsFile: string | undefined) {
   if (!partsFile) return
-  const res = await fetch(`${basePath}/${partsFile}`).catch(() => null)
-  const parts: Record<string, { count: number; size: number; gzip?: boolean }> = res?.ok ? await res.json() : {}
+  const parts = await readParts(basePath, partsFile)
   if (!Object.keys(parts).length) return
   const plainFetch = self.fetch.bind(self)
   self.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
@@ -187,10 +188,15 @@ async function joinSplitAssets(basePath: string, partsFile: string | undefined) 
     const name = decodeURIComponent(url.pathname.slice(url.pathname.lastIndexOf('/') + 1))
     const split = url.href.startsWith(new URL(basePath + '/', self.location.href).href) ? parts[name] : undefined
     if (!split) return plainFetch(input, init)
+    if (split.download && split.sha256) {
+      const key = assetCacheKey(name, split.sha256)
+      return caches.open(ASSET_CACHE).then(c => c.match(key)).then(r => r ?? Promise.reject(new Error(`${name} hasn't been downloaded`)))
+    }
+    const count = split.count ?? 0
     let i = 0
     const body = new ReadableStream<Uint8Array>({
       async pull(controller) {
-        if (i === split.count) { controller.close(); return }
+        if (i === count) { controller.close(); return }
         const part = await plainFetch(`${url.href}.part${i++}`, init)
         if (!part.ok) throw new Error(`${part.status}: ${part.url}`)
         const bytes = split.gzip ? new Response(part.body!.pipeThrough(new DecompressionStream('gzip'))) : part
@@ -569,7 +575,7 @@ async function fontBytes(file: string): Promise<Uint8Array | null> {
 
 function loadTexliveIndex(): Promise<TexliveIndex | null> {
   texliveIndex ??= fetch(texliveIndexUrl)
-    .then(r => (r.ok ? new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).json() : null))
+    .then(r => (r.ok ? r.json() : null))
     .then(j => (j?.files ? { files: j.files, formats: j.formats ?? [], checksums: j.checksums ?? {} } : null), () => null)
   return texliveIndex
 }

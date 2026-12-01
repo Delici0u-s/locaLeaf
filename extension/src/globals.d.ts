@@ -4,3 +4,5 @@ declare const __TEST_HOOKS__: boolean
 declare const __SETTINGS_OVERRIDES__: Record<string, unknown>
 /** Built-in sites (origins) from localeaf.local.json / LOCALEAF_SITES (see scripts/build.mjs). */
 declare const __BUILTIN_SITES__: string[]
+/** Hosts the engine downloads its left-out files from (config/firefox.json downloadAssets); empty when none. */
+declare const __ASSET_HOSTS__: string[]

@@ -369,3 +369,9 @@ test('setupLine is one line with the state file filled in', () => {
   assert.ok(!l.includes('OLR-'), 'markers only as OLR\\string-…, so the command-line echo never contains them')
 })
 
+
+test('PDF comparison ignores XMP metadata dates, but not dates in the text', () => {
+  const pdf = (xmpDate: string, text: string) => new TextEncoder().encode(`%PDF-1.5\n<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta><dc:date><rdf:Seq><rdf:li>${xmpDate}</rdf:li></rdf:Seq></dc:date><xmp:CreateDate>${xmpDate}</xmp:CreateDate></x:xmpmeta><?xpacket end="w"?>\nBT (${text}) Tj ET\n`)
+  assert.equal(comparablePdf(pdf('2026-12-01T22:55:50+01:00', 'a')), comparablePdf(pdf('2026-12-01T22:55:51+01:00', 'a')))
+  assert.notEqual(comparablePdf(pdf('2026-12-01T22:55:50+01:00', '2026-12-01T22:55:50')), comparablePdf(pdf('2026-12-01T22:55:50+01:00', '2026-12-01T22:55:51')))
+})

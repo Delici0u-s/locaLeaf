@@ -2,5 +2,7 @@
   "$comment": "Firefox build (LOCALEAF_BROWSER=firefox). geckoId is the add-on's permanent ID on addons.mozilla.org: never change it after the first signed release. strictMinVersion: content scripts in the page's world (registerContentScripts world MAIN) need Firefox 128; 140 because the manifest's data_collection_permissions (required by addons.mozilla.org) needs it.",
   "geckoId": "localeaf@delici0u-s.github.io",
   "strictMinVersion": "140.0",
-  "esbuildTarget": "firefox140"
+  "esbuildTarget": "firefox140",
+  "downloadAssets": ["texlive-recommended.data"],
+  "$downloadAssets": "Engine files left out of the Firefox package and downloaded on first use (unmodified, SHA-256 checked): with them the package would be over addons.mozilla.org's 250 MiB limit, and every busytex file must ship byte-for-byte as released."
 }

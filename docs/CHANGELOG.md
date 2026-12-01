@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.1.3 (2026-12-02)
+
+Version `0.2.1-mozilla.3`: 0.2.1, resubmitted to Firefox Add-ons. Every file is the same in Chromium, except
+version and icons.
+
+- Firefox: the TeX Live bundle (192 MiB) is downloaded once on first use from LocaLeaf's GitHub release
+  `engine-busytex-1.4.1` (an unmodified copy, checked by SHA-256), instead of shipping in the package: the
+  package drops from 232 MB to 77 MB, and every busytex file in it is byte-for-byte the upstream release.
+- The build is reproducible on any Linux with Node 22 or 24: icons are committed PNGs (no ImageMagick), and
+  `font-index.json` and `texlive-files.json` are readable JSON in the source. See [BUILDING.md](BUILDING.md).
+
 ## 0.2.1 (2026-12-01)
 
 - CTAN archives are unpacked by LocaLeaf's own .xz decoder (plain TypeScript, `extension/src/engine/xz.ts`)

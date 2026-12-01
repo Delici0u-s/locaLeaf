@@ -50,7 +50,7 @@ export interface InitMessage {
   remoteEndpoint: string
   /** URL of config/font-index.json in the extension. */
   fontIndexUrl: string
-  /** URL of config/texlive-files.json.gz (file → TeX Live package) in the extension. */
+  /** URL of config/texlive-files.json (file → TeX Live package) in the extension. */
   texliveIndexUrl: string
   /** List of engine files shipped in parts, in basePath (config/engine.json assetParts); absent: none are. */
   partsFile?: string

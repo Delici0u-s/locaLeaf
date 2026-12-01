@@ -3,6 +3,8 @@
 // config/settings.ui.json; anything not described there appears under "Advanced").
 import { BUILTIN_SITES, hostPermissions } from '../shared/sites'
 import { isSecureUrl } from '../shared/safe-path'
+import { readParts } from '../engine/assets'
+import engineConfig from '../../../config/engine.json'
 import ui from '../../../config/settings.ui.json'
 import { DEFAULT_SETTINGS, getStored, mergeSettings, type CompileStats, type ProjectMode } from '../shared/settings'
 import { lastKey, liveKey, type LastCompile, type LiveStatus } from '../shared/messages'
@@ -92,7 +94,8 @@ async function renderSite(origin: string | null, enabled: boolean, builtIn: bool
   )
   const mirror = new URL(mergeSettings(await getStored('settings')).ctanMirror).origin
   const enable = async () => {
-      if (!(await ensureAccess(hostPermissions([origin, mirror])))) {
+      // the site, the CTAN mirror, and where the Firefox build downloads TeX Live from (none in Chromium)
+      if (!(await ensureAccess(hostPermissions([origin, mirror, ...__ASSET_HOSTS__])))) {
         input.checked = false
         el.append(h('p', { class: 'warn' }, `The browser didn't grant access to ${host}. Some browsers (Brave) never show the prompt: put "anySite": true or this site into localeaf.local.json, run npm run build and reload LocaLeaf.`))
         return
@@ -119,16 +122,24 @@ async function renderSite(origin: string | null, enabled: boolean, builtIn: bool
   if (enabled) await renderMirrorAccess(el)
 }
 
-/** Without access to the CTAN mirror, packages the bundle lacks make projects compile on the server. */
+/** Access the engine needs besides the site: the CTAN mirror (packages the bundle lacks; without it such projects
+ *  compile on the server) and, in the Firefox build, where TeX Live is downloaded from on first use (without it
+ *  nothing compiles locally). */
 async function renderMirrorAccess(el: HTMLElement) {
   const mirror = new URL(mergeSettings(await getStored('settings')).ctanMirror).origin
-  if (await chrome.permissions.contains({ origins: hostPermissions([mirror]) })) return
-  const button = h('button', { type: 'button' }, 'Allow access to the mirror')
-  const text = h('span', {}, `No access to the CTAN mirror ${new URL(mirror).host}: projects needing packages outside the built-in bundle compile on the server.`)
+  const needed = [mirror, ...__ASSET_HOSTS__]
+  if (await chrome.permissions.contains({ origins: hostPermissions(needed) })) return
+  const assets = __ASSET_HOSTS__.length > 0 && !(await chrome.permissions.contains({ origins: hostPermissions(__ASSET_HOSTS__) }))
+  const parts = assets ? await readParts(chrome.runtime.getURL('busytex').replace(/\/$/, ''), engineConfig.assetParts) : {}
+  const downloadMB = Object.values(parts).reduce((n, e) => n + (e.download ? e.size : 0), 0) / 1048576
+  const button = h('button', { type: 'button' }, assets ? 'Allow the TeX Live download' : 'Allow access to the mirror')
+  const text = h('span', {}, assets
+    ? `LocaLeaf downloads TeX Live once from ${new URL(__ASSET_HOSTS__[0]).host} (${downloadMB.toFixed(0)} MB) and needs access to it; until then, projects compile on the server.`
+    : `No access to the CTAN mirror ${new URL(mirror).host}: projects needing packages outside the built-in bundle compile on the server.`)
   const warn = h('div', { class: 'warn' }, text, h('br'), button)
   button.onclick = async () => {
-    if (await ensureAccess(hostPermissions([mirror]))) warn.remove()
-    else text.textContent = `The browser didn't grant access to ${mirror} (see localeaf.local.json in the README).`
+    if (await ensureAccess(hostPermissions(needed))) warn.remove()
+    else text.textContent = `The browser didn't grant access to ${needed.map(o => new URL(o).host).join(', ')} (see localeaf.local.json in the README).`
   }
   el.append(warn)
 }

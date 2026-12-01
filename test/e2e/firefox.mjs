@@ -3,16 +3,19 @@
 // cookie is handed to Firefox. Firefox's background idle limit is shortened (config/test.json
 // firefoxBackgroundIdleMs), so every compile longer than that also checks that the background page, which runs
 // the engine in Firefox, is kept alive.
-// Prereqs: Overleaf CE (dev/overleaf-ce) running; Firefox ≥ 128 (OLR_TEST_FIREFOX=/path, default: firefox on PATH).
+// The Firefox build leaves the TeX Live bundle out (config/firefox.json downloadAssets) and downloads it on first
+// use; here from a local server with vendor/busytex instead of GitHub, through the same download and SHA-256 check.
+// Prereqs: Overleaf CE (dev/overleaf-ce) running; Firefox ≥ 140 (OLR_TEST_FIREFOX=/path, default: firefox on PATH).
 // Usage: node test/e2e/firefox.mjs
 import { execFileSync } from 'node:child_process'
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 import puppeteer from 'puppeteer-core'
 import { ROOT, readJson } from '../../scripts/lib.mjs'
 import { findBrowser } from '../lib/browser.mjs'
+import { serve } from '../lib/server.mjs'
 import { harness, preflight } from '../lib/harness.mjs'
 import { OVERLEAF_URL, ensureAdmin, login, uploadProject } from './overleaf.mjs'
 
@@ -25,8 +28,13 @@ const EXTENSION_DIR = join(ROOT, 'dist-firefox-test')
 const EXTENSION_UUID = '6f1e3c2a-5b7d-4e8f-9a0b-1c2d3e4f5a6b'
 const firefoxPath = process.env.OLR_TEST_FIREFOX ?? execFileSync('which', ['firefox'], { encoding: 'utf8' }).trim()
 
+const engineCfg = readJson('config/engine.json')
+const assets = await serve({ '/busytex/': join(ROOT, engineCfg.vendorDir) })
+h.onCleanup(() => assets.close?.())
 h.step('building the Firefox test build')
-execFileSync(process.execPath, [join(ROOT, 'scripts/build.mjs')], { stdio: 'ignore', env: { ...process.env, LOCALEAF_BROWSER: 'firefox', OLR_DIST_DIR: 'dist-firefox-test', LOCALEAF_SITES: OVERLEAF_URL, LOCALEAF_ANY_SITE: '0', OLR_TEST_HOOKS: '1' } })
+execFileSync(process.execPath, [join(ROOT, 'scripts/build.mjs')], { stdio: 'ignore', env: { ...process.env, LOCALEAF_BROWSER: 'firefox', OLR_DIST_DIR: 'dist-firefox-test', LOCALEAF_SITES: OVERLEAF_URL, LOCALEAF_ANY_SITE: '0', OLR_TEST_HOOKS: '1', LOCALEAF_ASSET_URL: `${assets.origin}/busytex/{name}` } })
+const leftOut = readJson('config/firefox.json').downloadAssets
+const shipped = readdirSync(join(EXTENSION_DIR, 'busytex'))
 
 const results = []
 let failures = 0
@@ -35,6 +43,8 @@ const check = async (name, ok, detail = '') => {
   h.step(`${ok ? 'ok  ' : 'FAIL'} ${name}`)
   if (!ok) { failures++; await h.saveArtifacts(`check failed: ${name}`) }
 }
+
+await check('the package leaves the TeX Live bundle out', leftOut.every(n => !shipped.some(f => f.startsWith(n))), shipped.join(' '))
 
 // ---- setup in Chromium: account, projects, session cookie ----
 const work = mkdtempSync(join(tmpdir(), 'olr-ff-projects-'))

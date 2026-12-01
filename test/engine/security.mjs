@@ -37,7 +37,7 @@ try {
   await page.waitForFunction(() => window.engineReady)
   const engineSettings = Object.fromEntries(Object.entries(defaults.engine).filter(([k]) => !k.startsWith('$')))
   // nothing kept across runs, no downloads: only what this test puts in
-  await page.evaluate(o => window.engine.init(o), { basePath: '/vendor/busytex', bundles: engineCfg.bundles, remoteEndpoint: '', fontIndexUrl: '/config/font-index.json', texliveIndexUrl: '/config/texlive-files.json.gz', ctanMirror: '', settings: { ...engineSettings, persistCacheMB: 0, persistBuildMB: 0, preambleCache: false, fetchFromCtan: false, fetchMissingFonts: false, maxProjects: 10 } })
+  await page.evaluate(o => window.engine.init(o), { basePath: '/vendor/busytex', bundles: engineCfg.bundles, remoteEndpoint: '', fontIndexUrl: '/config/font-index.json', texliveIndexUrl: '/config/texlive-files.json', ctanMirror: '', settings: { ...engineSettings, persistCacheMB: 0, persistBuildMB: 0, preambleCache: false, fetchFromCtan: false, fetchMissingFonts: false, maxProjects: 10 } })
   const sync = (id, writes) => page.evaluate(([id, writes]) => window.engine.raw({ type: 'sync', projectId: id, writes, deletes: [], reset: true }).then(() => 'synced', e => `refused: ${e.message}`), [id, writes])
   const compile = (id, compiler) => page.evaluate(([id, o]) => window.engine.compile(id, o), [id, { main: 'main.tex', compiler, draft: false, stopOnFirstError: false }])
   const lines = (log, re) => log.split('\n').filter(l => re.test(l)).join(' | ')

@@ -46,5 +46,5 @@ const index = {
   names: Object.fromEntries([...names].sort().map(([k, v]) => [k, [...v].sort()])),
 }
 const file = join(ROOT, 'config/font-index.json')
-writeFileSync(file, JSON.stringify(index) + '\n')
+writeFileSync(file, JSON.stringify(index, null, 1) + '\n') // readable in the source (reviewers read it)
 console.log(`${names.size} names → ${file}`)

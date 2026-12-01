@@ -95,7 +95,7 @@ try {
   }
   for (let i = 0; i < 100 && !(await evaluate(() => !!window.engineReady).catch(() => false)); i++) await new Promise(r => setTimeout(r, 100))
 
-  const initOpts = { basePath: '/vendor/busytex', bundles: engineCfg.bundles, remoteEndpoint: defaults.remoteEndpoint, fontIndexUrl: '/config/font-index.json', texliveIndexUrl: '/config/texlive-files.json.gz', ctanMirror: `${server.origin}/ctan`, settings: defaults.engine }
+  const initOpts = { basePath: '/vendor/busytex', bundles: engineCfg.bundles, remoteEndpoint: defaults.remoteEndpoint, fontIndexUrl: '/config/font-index.json', texliveIndexUrl: '/config/texlive-files.json', ctanMirror: `${server.origin}/ctan`, settings: defaults.engine }
   const initP = evaluate(o => window.engine.init(o), initOpts)
   let ws_ = await worker
   await send('Profiler.start', {}, ws_)

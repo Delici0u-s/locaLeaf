@@ -4,6 +4,8 @@
 import { fromWire, toBase64 } from '../shared/bytes'
 import { ENGINE_PORT, type EngineReply, type EngineRequest, type WireCompileResult } from '../shared/messages'
 import type { FromWorker, ToWorker } from '../engine/protocol'
+import { ASSET_CACHE, assetCacheKey, readParts } from '../engine/assets'
+import { hostPermissions } from '../shared/sites'
 
 export interface EngineConfig {
   idleMinutes: number
@@ -45,6 +47,46 @@ let stoppedBy: chrome.runtime.Port | null = null
 const portGeneration = new WeakMap<chrome.runtime.Port, number>()
 /** Which page last synced each project: diffs from another page (second tab) need a full snapshot first. */
 const lastClient = new Map<string, string>()
+/** Connected tabs: progress that isn't one tab's request (the first-run download) goes to all of them. */
+const ports = new Set<chrome.runtime.Port>()
+const broadcast = (text: string) => { for (const p of ports) { try { p.postMessage({ progress: text }) } catch { /* tab went away */ } } }
+const mb = (n: number) => `${(n / 1048576).toFixed(0)} MB`
+
+/** Engine files the build left out (Firefox: the TeX Live bundle): downloaded once, checked against the SHA-256 the
+ *  build recorded, kept in CacheStorage for the worker. Nothing to do when everything is in the package. */
+async function ensureDownloads() {
+  const parts = await readParts(config.basePath, config.partsFile)
+  for (const [name, entry] of Object.entries(parts)) {
+    if (!entry.download || !entry.sha256) continue
+    const cache = await caches.open(ASSET_CACHE)
+    const key = assetCacheKey(name, entry.sha256)
+    if (await cache.match(key)) continue
+    if (!(await chrome.permissions.contains({ origins: hostPermissions(__ASSET_HOSTS__) }))) {
+      throw new Error(`LocaLeaf downloads TeX Live (${mb(entry.size)}) once from ${new URL(entry.download).host}: allow that in LocaLeaf's popup`)
+    }
+    broadcast(`downloading TeX Live (${mb(entry.size)}, only this once)`)
+    const res = await fetch(entry.download)
+    if (!res.ok || !res.body) throw new Error(`downloading TeX Live failed: ${res.status} ${res.statusText}`)
+    const bytes = new Uint8Array(entry.size)
+    let loaded = 0, shown = 0
+    const reader = res.body.getReader()
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (loaded + value.length > entry.size) { await reader.cancel(); throw new Error('downloading TeX Live: larger than expected') }
+      bytes.set(value, loaded)
+      loaded += value.length
+      if (loaded - shown >= entry.size / 50) { shown = loaded; broadcast(`downloading TeX Live: ${mb(loaded)} of ${mb(entry.size)} (only this once)`) }
+    }
+    if (loaded !== entry.size) throw new Error('downloading TeX Live: incomplete')
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+    if ([...digest].map(b => b.toString(16).padStart(2, '0')).join('') !== entry.sha256) throw new Error('downloading TeX Live: the file differs from the expected one (SHA-256), not used')
+    await cache.put(key, new Response(bytes, { headers: { 'Content-Length': String(entry.size) } }))
+    // files of earlier engine versions go
+    for (const req of await cache.keys()) if (req.url.endsWith(`/${encodeURIComponent(name)}`) && req.url !== key) await cache.delete(req)
+    broadcast('TeX Live downloaded; starting the TeX engine')
+  }
+}
 
 function startWorker() {
   worker?.terminate()
@@ -65,7 +107,7 @@ function startWorker() {
     pending = null
     p?.reject(new Error(`engine worker crashed: ${e.message}`))
   }
-  ready = call({ type: 'init', basePath: config.basePath, bundles: config.bundles, partsFile: config.partsFile, remoteEndpoint: config.remoteEndpoint, fontIndexUrl: chrome.runtime.getURL('font-index.json'), texliveIndexUrl: chrome.runtime.getURL('texlive-files.json.gz'), ctanMirror: config.ctanMirror, settings: config.engine }).then(() => undefined)
+  ready = ensureDownloads().then(() => call({ type: 'init', basePath: config.basePath, bundles: config.bundles, partsFile: config.partsFile, remoteEndpoint: config.remoteEndpoint, fontIndexUrl: chrome.runtime.getURL('font-index.json'), texliveIndexUrl: chrome.runtime.getURL('texlive-files.json'), ctanMirror: config.ctanMirror, settings: config.engine })).then(() => undefined)
 }
 
 function call(msg: ToWorker, transfer: Transferable[] = []): Promise<FromWorker> {
@@ -184,7 +226,8 @@ function onConnect(port: chrome.runtime.Port) {
   if (port.name !== ENGINE_PORT) return
   if (!worker) { port.disconnect(); return } // no engine (gone idle): the tab asks for it again
   trackIdle(1)
-  port.onDisconnect.addListener(() => trackIdle(-1))
+  ports.add(port)
+  port.onDisconnect.addListener(() => { ports.delete(port); trackIdle(-1) })
   port.onMessage.addListener(({ id, req }: { id: number; req: EngineRequest }) => {
     const reply = (msg: object) => { try { port.postMessage({ id, ...msg }) } catch { /* tab went away */ } }
     if (req.type === 'stop') {

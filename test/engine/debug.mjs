@@ -25,7 +25,7 @@ try {
   await page.waitForFunction(() => window.engineReady)
   await page.evaluate(o => window.engine.init(o), {
     basePath: '/vendor/busytex', bundles: engineCfg.bundles,
-    remoteEndpoint: overrides.remoteEndpoint ?? defaults.remoteEndpoint, fontIndexUrl: '/config/font-index.json', texliveIndexUrl: '/config/texlive-files.json.gz', ctanMirror: `${server.origin}/ctan`, settings: { ...defaults.engine, ...overrides.engine },
+    remoteEndpoint: overrides.remoteEndpoint ?? defaults.remoteEndpoint, fontIndexUrl: '/config/font-index.json', texliveIndexUrl: '/config/texlive-files.json', ctanMirror: `${server.origin}/ctan`, settings: { ...defaults.engine, ...overrides.engine },
   })
   const list = d => readdirSync(d).flatMap(n => statSync(join(d, n)).isDirectory() ? list(join(d, n)).map(p => `${n}/${p}`) : [n])
   await page.evaluate(([f]) => window.engine.sync('debug', f, { reset: true }), [list(dir).map(p => ({ path: p, url: `/project/${p}` }))])
