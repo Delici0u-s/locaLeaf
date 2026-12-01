@@ -33,9 +33,14 @@ caches.
 
 ### Firefox
 
-Needs Firefox 128 or newer. Download `localeaf-firefox-<version>.xpi` from the
-[latest release](https://github.com/Delici0u-s/locaLeaf/releases/latest) and open it in Firefox (drag it into
-a window, or *File → Open File*). Firefox asks whether to add LocaLeaf. Updates install the same way.
+Needs Firefox 128 or newer. LocaLeaf is on its way to Firefox Add-ons; until it's listed there, the release's
+`localeaf-firefox-<version>.zip` is not yet signed by Mozilla, which regular Firefox requires for a permanent
+install. To try it:
+
+- **Any Firefox, until it restarts:** open `about:debugging` → *This Firefox* → *Load Temporary Add-on…* and
+  choose the zip.
+- **Permanently, in Firefox Developer Edition, Nightly or ESR:** set `xpinstall.signatures.required` to `false`
+  in `about:config`, then open the zip (drag it into a window).
 
 ## Getting started
 
