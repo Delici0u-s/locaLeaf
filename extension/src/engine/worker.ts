@@ -574,9 +574,20 @@ async function fontBytes(file: string): Promise<Uint8Array | null> {
 }
 
 function loadTexliveIndex(): Promise<TexliveIndex | null> {
-  texliveIndex ??= fetch(texliveIndexUrl)
-    .then(r => (r.ok ? r.json() : null))
-    .then(j => (j?.files ? { files: j.files, formats: j.formats ?? [], checksums: j.checksums ?? {} } : null), () => null)
+  texliveIndex ??= (async () => {
+    const r = await fetch(texliveIndexUrl)
+    if (!r.ok) return null
+    const j = await r.json()
+    // the file map: "file<TAB>package" lines next to the index (texlive-files.tsv)
+    const t = j?.filesTsv ? await fetch(new URL(j.filesTsv, new URL(texliveIndexUrl, self.location.href))) : null
+    if (!t?.ok) return null
+    const files: Record<string, string> = {}
+    for (const line of (await t.text()).split('\n')) {
+      const tab = line.indexOf('\t')
+      if (tab > 0) files[line.slice(0, tab)] = line.slice(tab + 1)
+    }
+    return { files, formats: j.formats ?? [], checksums: j.checksums ?? {} }
+  })().catch(() => null)
   return texliveIndex
 }
 

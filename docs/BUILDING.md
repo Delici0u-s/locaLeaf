@@ -28,8 +28,10 @@ unzipping both and running `diff -r`.
 
 **LocaLeaf's own code** (`background.js`, `content.js`, `page.js`, `popup.js`, `engine-worker.js`, and in
 Chromium `offscreen.js`): bundled by esbuild from `extension/src/`, **not minified**. Source maps (`*.js.map`)
-are left out of the release zips. `font-index.json` and `texlive-files.json` are copied from `config/`
-(readable JSON).
+are left out of the release zips. `font-index.json`, `texlive-files.json` and `texlive-files.tsv` (the TeX Live
+file map, one `file<TAB>package` per line) are copied from `config/` as they are. Each browser's bundle contains
+only its own way of running the engine: `extension/src/background/engine-offscreen.ts` (Chromium) or
+`engine-here.ts` (Firefox), chosen by `scripts/build.mjs`.
 
 **The TeX engine** (`busytex/`): files from the release of
 [texlyre-busytex](https://github.com/TeXlyre/texlyre-busytex) 1.4.1 (AGPL-3.0): TeX Live 2026 and Biber compiled
@@ -82,7 +84,7 @@ extension APIs.
   through unchanged.
 - **`extension/src/engine/worker.ts`, `skipLookupsOutsideTexlive`** wraps `XMLHttpRequest` inside the engine
   worker. busytex asks the package server for every file TeX doesn't find, including many that can't exist. The
-  wrapper answers requests for files that TeX Live's file list (`texlive-files.json`) doesn't contain with status
+  wrapper answers requests for files that TeX Live's file list (`texlive-files.tsv`) doesn't contain with status
   0 instead of sending them.
 - **`extension/src/engine/xz.ts`** is LocaLeaf's own `.xz` decoder in plain TypeScript, used for TeX Live package
   archives from CTAN. Those archives are checked against the sha512 checksums of TeX Live's package list

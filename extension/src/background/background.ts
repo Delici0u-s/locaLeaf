@@ -1,63 +1,17 @@
 // Background: engine lifecycle, per-origin script registration, badge. Chromium: a service worker that opens the
 // offscreen document for the engine. Firefox (no offscreen documents): a background page that runs the engine itself.
 import { isSafeProjectId } from '../shared/safe-path'
-import { listenForEngineRequests, shutdownEngineHost, startEngineHost } from '../offscreen/host'
+// where the engine runs: engine-offscreen.ts (Chromium) or engine-here.ts (Firefox), chosen by scripts/build.mjs
+import { closeEngine, engineReady, ensureEngine as startEngine } from 'olr-engine-place'
 import { EMPTY_STATS, STORAGE_KEYS, getStored, mergeSettings, type CompileStats } from '../shared/settings'
 import { lastKey, liveKey, type BackgroundRequest, type LastCompile, type LiveState } from '../shared/messages'
 import { BUILTIN_SITES, scriptMatches } from '../shared/sites'
 import engineConfig from '../../../config/engine.json'
 
-const OFFSCREEN_URL = 'offscreen.html'
 const SCRIPT_IDS = { page: 'olr-page', content: 'olr-content' }
 
-let offscreenReady: Promise<void> | null = null
-let resolveOffscreenReady: (() => void) | null = null
-
-async function hasOffscreen(): Promise<boolean> {
-  const contexts = await chrome.runtime.getContexts({ contextTypes: [chrome.runtime.ContextType.OFFSCREEN_DOCUMENT] })
-  return contexts.length > 0
-}
-
-/** Where the engine runs: Chromium's offscreen document, or (Firefox) this background page. */
-const HOSTS_ENGINE_HERE = typeof chrome.offscreen === 'undefined'
-let engineHere = false
-if (HOSTS_ENGINE_HERE) listenForEngineRequests()
-/** Firefox suspends a background page after 30 s without events, also in the middle of a compile; an extension
- *  API call resets that timer. Kept up while the engine is needed (tabs connected, or the idle wait runs). */
-const KEEP_ALIVE_MS = 10_000
-let keepAlive: ReturnType<typeof setInterval> | undefined
-function setNeeded(needed: boolean) {
-  clearInterval(keepAlive)
-  keepAlive = needed ? setInterval(() => chrome.runtime.getPlatformInfo(), KEEP_ALIVE_MS) : undefined
-}
-
 async function ensureEngine(): Promise<void> {
-  if (HOSTS_ENGINE_HERE) {
-    if (engineHere) return
-    engineHere = true
-    startEngineHost({
-      config: await engineConfigForOffscreen(),
-      onIdle: () => { engineHere = false; shutdownEngineHost() },
-      onNeeded: setNeeded,
-    })
-    return
-  }
-  if (await hasOffscreen()) {
-    // Chrome stops this service worker when idle while the engine document keeps running; a restarted worker
-    // must not wait for a "ready" message that was sent long ago. Ask the engine directly instead.
-    const alive = await chrome.runtime.sendMessage({ type: 'engineStatus' }).catch(() => undefined)
-    if (alive?.state) return
-    if (offscreenReady) return withTimeout(offscreenReady)
-  }
-  offscreenReady = new Promise(r => (resolveOffscreenReady = r))
-  if (!(await hasOffscreen())) {
-    await chrome.offscreen.createDocument({
-      url: OFFSCREEN_URL,
-      reasons: [chrome.offscreen.Reason.WORKERS],
-      justification: 'Runs the TeX engine (WebAssembly) that compiles Overleaf projects locally.',
-    })
-  }
-  return withTimeout(offscreenReady)
+  return startEngine(engineConfigForOffscreen, withTimeout)
 }
 
 async function withTimeout(p: Promise<void>): Promise<void> {
@@ -185,13 +139,11 @@ chrome.runtime.onMessage.addListener((msg: BackgroundRequest, sender, sendRespon
       ensureEngine().then(() => sendResponse({ ok: true }), e => sendResponse({ ok: false, error: String(e) }))
       return true
     case 'closeEngine':
-      if (HOSTS_ENGINE_HERE) return false
-      offscreenReady = null
-      chrome.offscreen.closeDocument().catch(() => undefined)
+      if (!closeEngine()) return false
       sendResponse({ ok: true })
       return false
     case 'offscreenReady':
-      resolveOffscreenReady?.()
+      engineReady()
       sendResponse({ ok: true })
       return false
     case 'getEngineConfig':

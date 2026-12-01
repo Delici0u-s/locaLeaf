@@ -88,7 +88,9 @@ test('a CTAN archive that unpacks past the limit is not used', async () => {
 test('the shipped TeX Live index has a checksum for every package it names', async () => {
   const { readFileSync } = await import('node:fs')
   const index = JSON.parse(readFileSync(new URL('../../../config/texlive-files.json', import.meta.url), 'utf8'))
-  const packages = new Set(Object.values(index.files as Record<string, string>))
+  const tsv = readFileSync(new URL(`../../../config/${index.filesTsv}`, import.meta.url), 'utf8')
+  const packages = new Set(tsv.split('\n').filter(Boolean).map(l => l.split('\t')[1]))
+  assert.ok(packages.size > 1000, `${packages.size} packages in the file map`)
   const missing = [...packages].filter(p => !/^[0-9a-f]{128}$/.test(index.checksums?.[p] ?? ''))
   assert.deepEqual(missing.slice(0, 10), [], `${missing.length} packages without a sha512`)
 })

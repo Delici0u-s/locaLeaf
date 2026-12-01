@@ -48,7 +48,11 @@ const TEST_HOOKS = process.env.OLR_TEST_HOOKS === '1'
 // Test builds also change some setting defaults (config/test.json "extensionDefaults"), e.g. so tests that
 // check local-only compiling aren't raced by the server; a test that needs the real default sets it.
 const settingsOverrides = TEST_HOOKS ? readJson('config/test.json').extensionDefaults ?? {} : {}
-const common = { bundle: true, target: firefox?.esbuildTarget ?? 'chrome120', sourcemap: 'linked', logLevel: 'warning', legalComments: 'eof', define: { __TEST_HOOKS__: String(TEST_HOOKS), __SETTINGS_OVERRIDES__: JSON.stringify(settingsOverrides), __BUILTIN_SITES__: JSON.stringify(builtInSites), __ASSET_HOSTS__: JSON.stringify(assetHosts) } }
+// where the background runs the engine: Chromium's offscreen document, or (Firefox) the background page itself.
+// Only the browser's own path is in the bundle (Firefox has no chrome.offscreen; tsconfig.json maps the Chromium one).
+const enginePlace = `./extension/src/background/${firefox ? 'engine-here' : 'engine-offscreen'}.ts`
+// charset utf8: text like … stays as written instead of \u2026 escapes (easier to read for add-on reviewers)
+const common = { absWorkingDir: ROOT, alias: { 'olr-engine-place': enginePlace }, charset: 'utf8', bundle: true, target: firefox?.esbuildTarget ?? 'chrome120', sourcemap: 'linked', logLevel: 'warning', legalComments: 'eof', define: { __TEST_HOOKS__: String(TEST_HOOKS), __SETTINGS_OVERRIDES__: JSON.stringify(settingsOverrides), __BUILTIN_SITES__: JSON.stringify(builtInSites), __ASSET_HOSTS__: JSON.stringify(assetHosts) } }
 await Promise.all([
   build({ ...common, entryPoints: [join(SRC, 'background/background.ts')], outfile: join(DIST, 'background.js'), format: 'esm' }),
   build({ ...common, entryPoints: [join(SRC, 'content/content.ts')], outfile: join(DIST, 'content.js'), format: 'iife' }),
@@ -60,6 +64,7 @@ await Promise.all([
 cpSync(join(ROOT, 'extension/static'), DIST, { recursive: true })
 cpSync(join(ROOT, 'config/font-index.json'), join(DIST, 'font-index.json'))
 cpSync(join(ROOT, 'config/texlive-files.json'), join(DIST, 'texlive-files.json'))
+cpSync(join(ROOT, 'config/texlive-files.tsv'), join(DIST, 'texlive-files.tsv'))
 
 // Engine assets: only what config/engine.json lists (hard links when possible; they're large).
 const assets = join(DIST, 'busytex')
