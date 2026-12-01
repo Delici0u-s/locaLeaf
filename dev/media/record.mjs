@@ -15,7 +15,7 @@ import { annotate } from './annotate.js'
 
 const STORE = process.argv.includes('--store')
 const OUT = join(ROOT, STORE ? 'docs/media/store' : 'docs/media')
-const VIEW = STORE ? { width: 1280, height: 800 } : { width: 1280, height: 720 } // store: its screenshot size
+const VIEW = { width: 1280, height: 800 } // the Chrome Web Store's screenshot size; the README uses the same
 const TITLE = 'Heat Flow on a Thin Rod'
 const MARK = { color: '#d9480f', gap: 10 } // label colour (stands out against Overleaf's green) and spacing, px
 const POPUP_VIEW = { width: 860, height: 900 } // wide enough for labels right of the popup
@@ -67,7 +67,7 @@ try {
   await page.goto(`${OVERLEAF_URL}/project/${projectId}`)
   await waitLog(logs, /compiled .* locally/)
   await page.waitForTimeout(1500)
-  if (STORE) {
+  {
     // more room for the source (no wrapped lines): the file tree narrower, by dragging its edge like a user
     const tree = await page.locator('.ide-react-file-tree-panel, [id^="ide-redesign-sidebar"], .file-tree').first().boundingBox()
     if (tree) {
