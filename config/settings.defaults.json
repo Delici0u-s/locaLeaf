@@ -75,6 +75,8 @@
   "$ctanMirror": "CTAN mirror for TeX Live packages that neither the bundle nor remoteEndpoint has (…/systems/texlive/tlnet/archive/<pkg>.tar.xz). The extension asks for access to it when you enable a site.",
   "earlyCompile": true,
   "$earlyCompile": "Start a local compile as soon as you click Recompile or press a compile shortcut, with the text in the editor, instead of waiting until Overleaf has sent your edits to the server and asked for the compile. When Overleaf's request comes, the engine compares the project with what it compiled: same text, and that result is used; different (say a collaborator typed at the same moment), and it compiles again normally.",
+  "autoCompileAfterMs": 500,
+  "$autoCompileAfterMs": "With Overleaf's Auto compile on and compiles local, start the compile once no edit came for this long, instead of Overleaf's own wait (2.5 s without edits, at most 5 s; it counts the server's confirmation of your edit as one). 0 = leave it to Overleaf. Overleaf's own auto compile still comes afterwards and gets the same, already compiled result.",
   "raceWhileCold": true,
   "$raceWhileCold": "Until a tab has finished its first local compile (engine starting, project not built yet, packages or fonts downloading), compile on the server too if the local compile isn't done within raceHeadStartMs, and show whichever PDF comes first. The local compile keeps going in the background; after it, compiles are local only.",
   "raceHeadStartMs": 2000,

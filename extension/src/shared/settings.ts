@@ -32,6 +32,7 @@ export interface Settings {
   previewMs: number
   engineStartTimeoutMs: number
   earlyCompile: boolean
+  autoCompileAfterMs: number
   raceWhileCold: boolean
   raceHeadStartMs: number
   badgeShowsLast: boolean

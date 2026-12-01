@@ -440,6 +440,25 @@ document.addEventListener('keydown', e => { if (isCompileKey(e)) compileIntent()
 document.addEventListener('click', e => { if ((e.target as Element | null)?.closest?.(overleafPage.compileButton)) compileIntent() }, true)
 window.addEventListener(overleafPage.recompileEvent, compileIntent)
 
+// ---- Quick auto compile (settings.autoCompileAfterMs) ----
+// Overleaf's Auto compile waits until no edit came for 2.5 s, at most 5 s, because a server compile must not start
+// before the edit reached the server. Compiling locally, we ask for the compile after a short pause instead, the way
+// its own shortcuts do; with the early compile it starts on the editor's text at once. Overleaf's own auto compile
+// still fires later and gets the cached result.
+let autoTimer: ReturnType<typeof setTimeout> | undefined
+function overleafAutoCompileOn(): boolean {
+  try { return JSON.parse(localStorage.getItem(overleafPage.autoCompileKey + projectId) ?? 'false') === true } catch { return false }
+}
+window.addEventListener(overleafPage.docChangedEvent, () => {
+  clearTimeout(autoTimer)
+  const ms = settings?.autoCompileAfterMs ?? 0
+  if (ms <= 0) return
+  autoTimer = setTimeout(() => {
+    if (mode !== 'local' || !mirror || mirror.broken || !localWarm || serverOnly || compiling || !overleafAutoCompileOn()) return
+    window.dispatchEvent(new CustomEvent(overleafPage.recompileEvent))
+  }, ms)
+})
+
 async function restartMirror() {
   log('mirror lost track of the project, reconnecting')
   mirror!.close()

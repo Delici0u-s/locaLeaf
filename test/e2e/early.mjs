@@ -5,6 +5,8 @@
 //  2. the editor's text differs from what the server gets (faked): compiled again, the PDF shows the server's text
 //  3. a collaborator types while the click's edit is still on its way: the PDF has both edits
 //  4. the same on a history-ot project, whose edits the mirror applies without fetching the doc again
+//  5. Overleaf's Auto compile on, no click: the compile starts after settings.autoCompileAfterMs, sooner than
+//     Overleaf's own wait, and Overleaf's own auto compile afterwards gets the cached result
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { ROOT, readJson } from '../../scripts/lib.mjs'
@@ -14,7 +16,7 @@ import { OVERLEAF_URL, ensureAdmin, login, uploadProject } from './overleaf.mjs'
 
 const h = harness('e2e-early')
 await preflight(OVERLEAF_URL)
-const { earlyEditLatencyMs, earlyRuns } = readJson('config/test.json')
+const { earlyEditLatencyMs, earlyRuns, earlyQuietMs } = readJson('config/test.json')
 const page = readJson('config/overleaf.json')
 const results = []
 let failures = 0
@@ -82,9 +84,10 @@ async function editAndCompile(p, logs, text) {
   return { line, ms, early: /started on the click/.test(line), again: /wasn't reusable/.test(line), logs: logs.slice(n) }
 }
 
-async function open(projectId, label, latency = true) {
+async function open(projectId, label, latency = true, autoCompile = false) {
   const p = await context.newPage()
   await p.addInitScript(instrument, earlyEditLatencyMs)
+  if (autoCompile) await p.addInitScript(key => localStorage.setItem(key, 'true'), page.autoCompileKey + projectId)
   const logs = h.track(label, p)
   await p.goto(`${OVERLEAF_URL}/project/${projectId}`)
   const first = await compiled(logs, 0)
@@ -185,6 +188,35 @@ try {
   // the mirror applies plain history-ot edits instead of fetching the doc again (two more round trips)
   await check('history-ot: no extra round trips after Overleaf asks', d.ms < 2 * earlyEditLatencyMs, `${Math.round(d.ms)} ms click → response, latency ${earlyEditLatencyMs} ms`)
   await check('no compile went to the server', serverCompiles.length === 0, serverCompiles.join(' '))
+  await ot.p.close()
+
+  h.step('5. Overleaf\'s Auto compile on: typing without a click')
+  const auto = await open(projectId, 'auto', true, true)
+  const quick = [], slow = []
+  for (let r = 0; r < earlyRuns; r++) {
+    for (const [ms, into, tag] of [[undefined, quick, 'AUTOQUICK'], [0, slow, 'AUTOSLOW']]) {
+      await setSettings(ms === undefined ? { earlyCompile: true } : { earlyCompile: true, autoCompileAfterMs: ms })
+      const n = auto.logs.length
+      await typeAtEnd(auto.p, LINE, ` ${tag}${r}.`)
+      const t = await auto.p.evaluate(() => performance.now())
+      const line = await compiled(auto.logs, n)
+      const shown = await pdfHas(auto.p, `${tag}${r}`)
+      await h.waitFor('the compile response', () => auto.p.evaluate(() => window.__olrTimes.response > 0))
+      const took = (await auto.p.evaluate(() => window.__olrTimes.response)) - t
+      await check(`${tag} run ${r + 1}: compiled locally without a click, PDF has the edit`, /locally: success/.test(line) && shown, line)
+      into.push(took)
+      // let Overleaf's own auto compile (still due after ours) come and go: no new log line for earlyQuietMs
+      await h.waitFor('the page to settle', async () => {
+        const len = auto.logs.length
+        await new Promise(res => setTimeout(res, earlyQuietMs))
+        return auto.logs.length === len
+      })
+      h.step(`  ${tag}${r}: ${auto.logs.slice(n).filter(l => /compiled .* locally/.test(l)).length} compile(s) answered`)
+      await auto.p.evaluate(() => { window.__olrTimes = {} })
+    }
+  }
+  await check('auto compile: the quick pause beats Overleaf\'s own wait (median last key → response)', median(quick) < median(slow), `quick ${quick.map(Math.round).join('/')} ms, Overleaf's ${slow.map(Math.round).join('/')} ms`)
+  await auto.p.close()
   await sw.evaluate(() => chrome.storage.local.remove('settings'))
 } catch (e) {
   await check('test ran to the end', false, String(e?.stack ?? e).slice(0, 800))

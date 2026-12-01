@@ -41,6 +41,7 @@
       "title": "Engine",
       "keys": [
         "earlyCompile",
+        "autoCompileAfterMs",
         "engine.maxPasses",
         "engine.maxProjects",
         "engineIdleMinutes",
@@ -202,6 +203,11 @@
     "earlyCompile": {
       "label": "Start compiling on the click",
       "help": "Compiles the text in the editor right away instead of waiting for the server to confirm your edits. If the server's version differs, it compiles again."
+    },
+    "autoCompileAfterMs": {
+      "label": "Auto compile after a pause in typing of",
+      "unit": "ms",
+      "help": "Only when Overleaf's Auto compile is on. Overleaf itself waits 2.5–5 s; 0 leaves it to Overleaf."
     },
     "engine.preambleCache": {
       "label": "Fast preamble (pdfLaTeX)",

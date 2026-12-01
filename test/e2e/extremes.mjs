@@ -135,9 +135,16 @@ try {
   // Overleaf pre-selects the name without the extension; fill the box instead of relying on key timing
   // (a Ctrl+A before the box had focus once produced "umbenannt.tex.tex").
   const box = page.locator('.file-tree input[type=text]:visible').first()
-  await box.fill(RENAMED)
+  // Overleaf's box can still add the extension after a fill ("umbenannt.tex.tex"): fill until it holds exactly the name
+  await h.waitFor('the rename box to hold the new name', async () => {
+    if ((await box.inputValue()) === RENAMED) return true
+    await box.fill(RENAMED)
+    return false
+  })
   await box.press('Enter')
-  await page.locator(`.file-tree [role=treeitem]:has-text("${RENAMED}")`).first().waitFor()
+  const renamedPath = `${UMLAUT_DIR}/${RENAMED}`
+  await h.waitFor(`${renamedPath} in LocaLeaf's mirror`, async () => (await page.evaluate(() => window.__localeaf.mirrorPaths())).includes(renamedPath))
+  await check('the file has exactly the new name', !(await page.evaluate(() => window.__localeaf.mirrorPaths())).some(x => x.startsWith(`${renamedPath}.`)))
   h.step('pointing \\input at the new name')
   await page.locator('.file-tree [role=treeitem]:has-text("main.tex")').first().click()
   await page.locator('.cm-content .cm-line', { hasText: UMLAUT_FILE.replace(/\.tex$/, '') }).first().click()
@@ -148,7 +155,8 @@ try {
   const n3 = ours().length
   await page.locator('button:has-text("Recompile")').first().click()
   const renamed = await waitLog(n3)
-  await check('compile after renaming a file is local and succeeds', /locally: success/.test(renamed), renamed)
+  const texTail = async () => (await page.evaluate(() => window.__localeaf.lastCompile()?.log ?? '')).split('\n').filter(l => /^!|not found|^l\.\d+/.test(l)).slice(0, 8).join(' | ')
+  await check('compile after renaming a file is local and succeeds', /locally: success/.test(renamed), /locally: success/.test(renamed) ? renamed : `${renamed} — TeX: ${await texTail()} — mirror: ${(await page.evaluate(() => window.__localeaf.mirrorPaths())).filter(x => x.includes(UMLAUT_DIR)).join(', ')} — docs: ${JSON.stringify(Object.keys(await page.evaluate(() => window.__localeaf.docTypes())).filter(x => x.includes(UMLAUT_DIR)))}`)
   await check('renamed file content in the new PDF', /locally: success/.test(renamed) && await pdfHas('UMLAUTMARKER'))
   await check('no compile request reached the server', serverCompiles.length === 0, serverCompiles.join(', '))
 } catch (e) {
