@@ -20,3 +20,6 @@ dev/perf/.profiles/
 dist-firefox/
 dist-firefox-test/
 dist-release-firefox/
+
+# personal notes (store listing texts, publishing guide, store images): never pushed
+notes/

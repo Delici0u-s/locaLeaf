@@ -2,6 +2,8 @@
 // docs/media/editor.png (progress chip during a recompile, PDF from the local build) and popup.png.
 // Uses a release-like build (no built-in sites; the site is enabled like the popup does), so the popup looks
 // the way users see it. Run: node dev/media/record.mjs
+// --store: only the editor, at the Chrome Web Store's screenshot size, to notes/store/1-editor.png (notes/ is personal,
+// not in git)
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -12,8 +14,9 @@ import { findBrowser } from '../../test/lib/browser.mjs'
 import { OVERLEAF_URL, ensureAdmin, login, uploadProject } from '../../test/e2e/overleaf.mjs'
 import { annotate } from './annotate.js'
 
-const OUT = join(ROOT, 'docs/media')
-const VIEW = { width: 1280, height: 720 }
+const STORE = process.argv.includes('--store')
+const OUT = join(ROOT, STORE ? 'notes/store' : 'docs/media')
+const VIEW = STORE ? { width: 1280, height: 800 } : { width: 1280, height: 720 } // store: its screenshot size
 const TITLE = 'Heat Flow on a Thin Rod'
 const MARK = { color: '#d9480f', gap: 10 } // label colour (stands out against Overleaf's green) and spacing, px
 const POPUP_VIEW = { width: 860, height: 900 } // wide enough for labels right of the popup
@@ -65,6 +68,18 @@ try {
   await page.goto(`${OVERLEAF_URL}/project/${projectId}`)
   await waitLog(logs, /compiled .* locally/)
   await page.waitForTimeout(1500)
+  if (STORE) {
+    // more room for the source (no wrapped lines): the file tree narrower, by dragging its edge like a user
+    const tree = await page.locator('.ide-react-file-tree-panel, [id^="ide-redesign-sidebar"], .file-tree').first().boundingBox()
+    if (tree) {
+      const x = tree.x + tree.width + 2, y = tree.y + tree.height / 2
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x - (tree.width - 150), y, { steps: 8 })
+      await page.mouse.up()
+      await page.waitForTimeout(500)
+    }
+  }
   await page.locator('.cm-content .cm-line', { hasText: 'Higher modes decay' }).first().click()
   await page.keyboard.press('End')
   await page.keyboard.type(' ')
@@ -76,29 +91,32 @@ try {
     { selector: '[role=status][title^="LocaLeaf"]', label: 'LocaLeaf compiling on your computer', side: 'below', clone: true },
     { selector: '.pdfViewer .page', label: 'PDF from the local build, in Overleaf\'s own viewer', side: 'inside-bottom' },
   ] })
-  await page.screenshot({ path: join(OUT, 'editor.png') })
+  await page.screenshot({ path: join(OUT, STORE ? '1-editor.png' : 'editor.png') })
   await page.evaluate(() => document.getElementById('__annotations')?.remove())
   await waitLog(logs, /compiled .* locally/, n0)
+  if (STORE) console.log(`wrote ${join(OUT, '1-editor.png')}`)
 
-  // 2. the popup for that tab
-  const tabId = await sw.evaluate(u => chrome.tabs.query({}).then(ts => ts.find(t => t.url?.startsWith(u))?.id), `${OVERLEAF_URL}/project/${projectId}`)
-  const extId = new URL(sw.url()).host
-  const popup = await context.newPage()
-  await popup.setViewportSize(POPUP_VIEW)
-  await popup.goto(`chrome-extension://${extId}/popup.html?tabId=${tabId}`)
-  await popup.waitForSelector('#stats:not([hidden])')
-  await popup.waitForTimeout(500)
-  const clip = await popup.evaluate(annotate, { ...MARK, items: [
-    { selector: 'header', label: 'Engine status; ↻ restarts it', side: 'right' },
-    { selector: '#site', label: 'Turn LocaLeaf on for this Overleaf site', side: 'right' },
-    { selector: '#project', label: 'Compile this project locally or on the server', side: 'right' },
-    { selector: '#stats', label: 'What it is doing now, and compile statistics', side: 'right' },
-    { selector: '#settings', label: 'All settings, with explanations', side: 'right' },
-  ] })
-  await popup.screenshot({ path: join(OUT, 'popup.png'), clip: { x: 0, y: 0, width: clip.x + clip.width, height: clip.y + clip.height } })
-  await sw.evaluate(() => chrome.storage.local.remove('settings'))
+  if (!STORE) {
+    // 2. the popup for that tab
+    const tabId = await sw.evaluate(u => chrome.tabs.query({}).then(ts => ts.find(t => t.url?.startsWith(u))?.id), `${OVERLEAF_URL}/project/${projectId}`)
+    const extId = new URL(sw.url()).host
+    const popup = await context.newPage()
+    await popup.setViewportSize(POPUP_VIEW)
+    await popup.goto(`chrome-extension://${extId}/popup.html?tabId=${tabId}`)
+    await popup.waitForSelector('#stats:not([hidden])')
+    await popup.waitForTimeout(500)
+    const clip = await popup.evaluate(annotate, { ...MARK, items: [
+      { selector: 'header', label: 'Engine status; ↻ restarts it', side: 'right' },
+      { selector: '#site', label: 'Turn LocaLeaf on for this Overleaf site', side: 'right' },
+      { selector: '#project', label: 'Compile this project locally or on the server', side: 'right' },
+      { selector: '#stats', label: 'What it is doing now, and compile statistics', side: 'right' },
+      { selector: '#settings', label: 'All settings, with explanations', side: 'right' },
+    ] })
+    await popup.screenshot({ path: join(OUT, 'popup.png'), clip: { x: 0, y: 0, width: clip.x + clip.width, height: clip.y + clip.height } })
+    await sw.evaluate(() => chrome.storage.local.remove('settings'))
 
-  console.log(`wrote ${readdirSync(OUT).join(', ')} to ${OUT}`)
+    console.log(`wrote ${readdirSync(OUT).join(', ')} to ${OUT}`)
+  }
 } finally {
   clearTimeout(deadline)
   await context.close()
