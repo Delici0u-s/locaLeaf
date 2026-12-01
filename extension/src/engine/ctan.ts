@@ -1,6 +1,6 @@
 // TeX Live packages straight from a CTAN mirror (tlnet/archive/<pkg>.tar.xz), for files the bundle and the
 // package server don't have. Archives are cached in the extension's IndexedDB.
-import { XzReadableStream } from 'xz-decompress'
+import { unxzSync } from './xz'
 
 /** kpathsea file formats by extension (kpse_file_format_type), for registering fetched files. */
 const FORMATS: Record<string, number> = {
@@ -41,23 +41,9 @@ export function readTar(tar: Uint8Array): TarEntry[] {
   return out
 }
 
-/** Decompresses, giving up past maxBytes of output (an archive can unpack to far more than it downloads). */
+/** Decompresses, giving up (null) past maxBytes of output (an archive can unpack to far more than it downloads). */
 export async function unxz(bytes: Uint8Array, maxBytes = Infinity): Promise<Uint8Array | null> {
-  const stream = new XzReadableStream(new Blob([bytes as BlobPart]).stream())
-  const chunks: Uint8Array[] = []
-  let size = 0
-  const reader = stream.getReader()
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    size += value.length
-    if (size > maxBytes) { await reader.cancel().catch(() => undefined); return null }
-    chunks.push(value)
-  }
-  const out = new Uint8Array(size)
-  let o = 0
-  for (const c of chunks) { out.set(c, o); o += c.length }
-  return out
+  return unxzSync(bytes, maxBytes)
 }
 
 /** sha512 as hex, as texlive.tlpdb lists it for each package archive ("containerchecksum"). */

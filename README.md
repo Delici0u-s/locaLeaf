@@ -33,7 +33,7 @@ caches.
 
 ### Firefox
 
-Needs Firefox 128 or newer. LocaLeaf is on its way to Firefox Add-ons; until it's listed there, the release's
+Needs Firefox 140 or newer. LocaLeaf is on its way to Firefox Add-ons; until it's listed there, the release's
 `localeaf-firefox-<version>.xpi` is not yet signed by Mozilla, which regular Firefox requires for a permanent
 install. To try it:
 
@@ -93,7 +93,7 @@ the server's text is the same. Measurements:
 
 **Tested with:** Overleaf Community Edition and overleaf.com, in Brave (Linux), Chrome and Edge (Windows 11).
 Firefox so far only in the automated tests against Overleaf CE. It should work in any Chromium-based browser
-from version 120 and in Firefox from 128.
+from version 120 and in Firefox from 140.
 
 
 **Needs:** about 260 MB of disk space, and a few hundred MB of memory while compiling. The engine closes

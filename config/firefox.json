@@ -1,6 +1,6 @@
 {
-  "$comment": "Firefox build (LOCALEAF_BROWSER=firefox). geckoId is the add-on's permanent ID on addons.mozilla.org: never change it after the first signed release. strictMinVersion: content scripts in the page's world (registerContentScripts world MAIN) need Firefox 128.",
+  "$comment": "Firefox build (LOCALEAF_BROWSER=firefox). geckoId is the add-on's permanent ID on addons.mozilla.org: never change it after the first signed release. strictMinVersion: content scripts in the page's world (registerContentScripts world MAIN) need Firefox 128; 140 because the manifest's data_collection_permissions (required by addons.mozilla.org) needs it.",
   "geckoId": "localeaf@delici0u-s.github.io",
-  "strictMinVersion": "128.0",
-  "esbuildTarget": "firefox128"
+  "strictMinVersion": "140.0",
+  "esbuildTarget": "firefox140"
 }

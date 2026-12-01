@@ -1,6 +1,6 @@
 {
   "name": "localeaf",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "description": "Browser extension that compiles Overleaf projects locally (TeX Live in WebAssembly) and shows the result in Overleaf's own preview.",
@@ -41,7 +41,6 @@
     "esbuild": "^0.28.2",
     "playwright-core": "^1.65.1",
     "puppeteer-core": "^24.43.1",
-    "typescript": "^7.0.2",
-    "xz-decompress": "^0.2.3"
+    "typescript": "^7.0.2"
   }
 }

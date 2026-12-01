@@ -11,7 +11,7 @@ const tests = readdirSync(HERE).filter(f => f.endsWith('.test.ts'))
 await build({ entryPoints: tests.map(t => join(HERE, t)), bundle: true, platform: 'node', format: 'esm', outdir: OUT, outExtension: { '.js': '.mjs' }, logLevel: 'warning',
   // build-time constants (scripts/build.mjs); BUILTIN_SITES is a fixed test value
   define: { __TEST_HOOKS__: 'true', __SETTINGS_OVERRIDES__: '{}', __BUILTIN_SITES__: JSON.stringify(['https://builtin.example']) },
-  // some dependencies are UMD bundles that call require() (e.g. xz-decompress → "stream/web")
+  // some dependencies are UMD bundles that call require()
   banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" } })
 const r = spawnSync(process.execPath, ['--test', ...tests.map(t => join(OUT, t.replace(/\.ts$/, '.mjs')))], { stdio: 'inherit' })
 process.exit(r.status ?? 1)

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.1 (2026-12-01)
+
+- CTAN archives are unpacked by LocaLeaf's own .xz decoder (plain TypeScript, `extension/src/engine/xz.ts`)
+  instead of the xz-decompress library, whose WebAssembly was embedded as base64 text; addons.mozilla.org
+  rejects such embedded code as obfuscated. Tested against the xz tool and real CTAN archives.
+- Firefox: needs version 140 or newer (the manifest's data-collection declaration, which addons.mozilla.org
+  requires, came with 140).
+- Rebuilds are byte-identical (the icons no longer carry the build time).
+
 ## 0.2.0 (2026-12-01)
 
 - Firefox support (128 or newer): the same extension, with the engine in Firefox's background page.

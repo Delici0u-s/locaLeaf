@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "LocaLeaf",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Compiles Overleaf projects on your machine (TeX Live in WebAssembly) and shows the result in Overleaf's own preview.",
   "homepage_url": "https://github.com/Delici0u-s/locaLeaf",
   "minimum_chrome_version": "120",
