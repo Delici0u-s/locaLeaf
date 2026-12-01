@@ -492,8 +492,7 @@ try {
   await check('B3: compiled locally', /locally: success/.test(r.line), r.line)
   // Overleaf asks without the edit; the compile waits for the (slow) early compile, by when the server may have
   // the edit: either is the server's text at compile time, never text the server doesn't have
-  const b3 = await pdfText(s.p)
-  await check('B3: the PDF is the server\'s text (with or without the edit that was on its way)', b3.includes('STOPEDITTHREE') && serverBefore.includes('STOPEDITTHREE'), r.line)
+  await check('B3: the PDF is the server\'s text (with or without the edit that was on its way)', await pdfHas(s.p, 'STOPEDITTHREE') && serverBefore.includes('STOPEDITTHREE'), r.line)
   await setLatency(s.p, earlyEditLatencyMs)
   await quiet(s.p, s.logs)
   r = await compileNow(s.p, s.logs)
