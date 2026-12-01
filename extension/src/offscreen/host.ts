@@ -107,7 +107,11 @@ function startWorker() {
     pending = null
     p?.reject(new Error(`engine worker crashed: ${e.message}`))
   }
-  ready = ensureDownloads().then(() => call({ type: 'init', basePath: config.basePath, bundles: config.bundles, partsFile: config.partsFile, remoteEndpoint: config.remoteEndpoint, fontIndexUrl: chrome.runtime.getURL('font-index.json'), texliveIndexUrl: chrome.runtime.getURL('texlive-files.json'), ctanMirror: config.ctanMirror, settings: config.engine })).then(() => undefined)
+  // The downloads are async: a restart meanwhile (Stop) makes a newer worker, which must get only its own init
+  ready = ensureDownloads().then(() => {
+    if (worker !== w) throw new Error('the engine restarted while starting')
+    return call({ type: 'init', basePath: config.basePath, bundles: config.bundles, partsFile: config.partsFile, remoteEndpoint: config.remoteEndpoint, fontIndexUrl: chrome.runtime.getURL('font-index.json'), texliveIndexUrl: chrome.runtime.getURL('texlive-files.json'), ctanMirror: config.ctanMirror, settings: config.engine })
+  }).then(() => undefined)
 }
 
 function call(msg: ToWorker, transfer: Transferable[] = []): Promise<FromWorker> {
@@ -120,10 +124,12 @@ function call(msg: ToWorker, transfer: Transferable[] = []): Promise<FromWorker>
 interface Job { gen: number; port: chrome.runtime.Port | null; portGen: number }
 
 async function handle(req: EngineRequest, job: Job): Promise<EngineReply> {
+  const starting = ready
   try {
-    await ready
+    await starting
   } catch {
-    startWorker() // a failed init gets one fresh attempt per request
+    // a failed init gets one fresh attempt per request, unless a newer start (a restart meanwhile) is already running
+    if (ready === starting) startWorker()
     await ready
   }
   if (req.type === 'compile') {
