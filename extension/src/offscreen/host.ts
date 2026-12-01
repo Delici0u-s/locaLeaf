@@ -38,6 +38,11 @@ const FATAL = /abort|RuntimeError|out of memory|memory access out of bounds|unre
 let notify: ((text: string) => void) | null = null
 /** Bumped by stop(): compiles queued before the stop are dropped instead of run on the new worker. */
 let generation = 0
+/** The tab whose request the worker runs now, and the tab whose Stop restarted it last. */
+let running: chrome.runtime.Port | null = null
+let stoppedBy: chrome.runtime.Port | null = null
+/** Per tab: bumped by its Stop when the worker runs another tab's request, so only its own queued compiles go. */
+const portGeneration = new WeakMap<chrome.runtime.Port, number>()
 /** Which page last synced each project: diffs from another page (second tab) need a full snapshot first. */
 const lastClient = new Map<string, string>()
 
@@ -70,14 +75,20 @@ function call(msg: ToWorker, transfer: Transferable[] = []): Promise<FromWorker>
   })
 }
 
-async function handle(req: EngineRequest, gen: number): Promise<EngineReply> {
+interface Job { gen: number; port: chrome.runtime.Port | null; portGen: number }
+
+async function handle(req: EngineRequest, job: Job): Promise<EngineReply> {
   try {
     await ready
   } catch {
     startWorker() // a failed init gets one fresh attempt per request
     await ready
   }
-  if (req.type === 'compile' && gen !== generation) throw new Error('compile stopped')
+  if (req.type === 'compile') {
+    if (job.port && (portGeneration.get(job.port) ?? 0) !== job.portGen) throw new Error('compile stopped')
+    // another tab's Stop restarted the worker: this tab's files are gone, its page resyncs and retries
+    if (job.gen !== generation) throw new Error(job.port === stoppedBy ? 'compile stopped' : 'engine crashed and was restarted: another tab stopped its compile')
+  }
   switch (req.type) {
     case 'sync': {
       if (!req.sync.reset && ((req.expectEpoch !== null && req.expectEpoch !== epoch) || lastClient.get(req.projectId) !== req.clientId)) {
@@ -122,7 +133,8 @@ async function handle(req: EngineRequest, gen: number): Promise<EngineReply> {
 }
 
 /** Stopping can't wait in the queue (a compile is blocking it): restart the worker right away. */
-function stop() {
+function stop(by: chrome.runtime.Port | null = null) {
+  stoppedBy = by
   generation++
   const p = pending
   pending = null
@@ -176,14 +188,17 @@ function onConnect(port: chrome.runtime.Port) {
   port.onMessage.addListener(({ id, req }: { id: number; req: EngineRequest }) => {
     const reply = (msg: object) => { try { port.postMessage({ id, ...msg }) } catch { /* tab went away */ } }
     if (req.type === 'stop') {
-      stop()
+      // A tab stops only its own work: the worker restarts only if it runs this tab's request right now
+      if (running === port) stop(port)
+      else portGeneration.set(port, (portGeneration.get(port) ?? 0) + 1)
       reply({ ok: true, value: { kind: 'ok' } })
       return
     }
-    const gen = generation
+    const job: Job = { gen: generation, port, portGen: portGeneration.get(port) ?? 0 }
     const run = queue.then(() => {
       notify = text => { try { port.postMessage({ id, progress: text }) } catch { /* tab went away */ } }
-      return handle(req, gen)
+      running = port
+      return handle(req, job).finally(() => { if (running === port) running = null })
     })
     queue = run.catch(() => undefined)
     run.then(value => reply({ ok: true, value }), err => reply({ ok: false, error: String(err?.message ?? err) }))

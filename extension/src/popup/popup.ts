@@ -2,6 +2,7 @@
 // show compile statistics and engine state, and edit settings (grouped and labelled from
 // config/settings.ui.json; anything not described there appears under "Advanced").
 import { BUILTIN_SITES, hostPermissions } from '../shared/sites'
+import { isSecureUrl } from '../shared/safe-path'
 import ui from '../../../config/settings.ui.json'
 import { DEFAULT_SETTINGS, getStored, mergeSettings, type CompileStats, type ProjectMode } from '../shared/settings'
 import { lastKey, liveKey, type LastCompile, type LiveStatus } from '../shared/messages'
@@ -16,7 +17,7 @@ const h = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEle
   return el
 }
 
-interface Field { label?: string; help?: string; unit?: string; options?: [string, string][] }
+interface Field { label?: string; help?: string; unit?: string; options?: [string, string][]; url?: boolean }
 const FIELDS = ui.fields as unknown as Record<string, Field>
 
 async function main() {
@@ -90,17 +91,28 @@ async function renderSite(origin: string | null, enabled: boolean, builtIn: bool
     h('div', { class: 'switch-row' }, h('div', { class: 'what' }, h('strong', {}, host), note), h('label', { class: 'switch' }, input, h('span'))),
   )
   const mirror = new URL(mergeSettings(await getStored('settings')).ctanMirror).origin
-  input.onchange = async () => {
-    if (input.checked) {
+  const enable = async () => {
       if (!(await ensureAccess(hostPermissions([origin, mirror])))) {
         input.checked = false
         el.append(h('p', { class: 'warn' }, `The browser didn't grant access to ${host}. Some browsers (Brave) never show the prompt: put "anySite": true or this site into localeaf.local.json, run npm run build and reload LocaLeaf.`))
         return
       }
       await chrome.storage.local.set({ origins: [...new Set([...origins, origin])] })
-    } else {
-      await chrome.storage.local.set({ origins: origins.filter(o => o !== origin) })
+      if (tabId !== undefined) chrome.tabs.reload(tabId)
+      window.close()
+  }
+  input.onchange = async () => {
+    if (input.checked && !isSecureUrl(origin)) {
+      // plain http: anyone on the network path could put a script into this site's pages, and such a script can
+      // send compiles to LocaLeaf. Asked once more; the button's click is what the permission prompt needs.
+      input.checked = false
+      const go = h('button', { type: 'button' }, 'Turn on anyway')
+      go.onclick = () => { input.checked = true; enable() }
+      el.append(h('div', { class: 'warn' }, h('span', {}, `${host} uses plain http: anyone on the network between you and it could change its pages, and through them what LocaLeaf compiles. Use it only on a network you trust.`), h('br'), go))
+      return
     }
+    if (input.checked) return enable()
+    await chrome.storage.local.set({ origins: origins.filter(o => o !== origin) })
     if (tabId !== undefined) chrome.tabs.reload(tabId)
     window.close()
   }
@@ -250,8 +262,14 @@ async function renderSettings() {
       control = h('span', {}, input, ...(meta.unit ? [h('span', { class: 'unit' }, meta.unit)] : []))
     } else {
       const input = h('input', { type: 'text', id, value: Array.isArray(value) ? value.join(', ') : String(value ?? '') })
-      input.onchange = () => save(path, Array.isArray(def) ? input.value.split(',').map(s => s.trim()).filter(Boolean) : input.value)
-      control = input
+      const problem = h('p', { class: 'warn', hidden: true }, 'Only https addresses (or http on localhost): files from this server run in your compiles.')
+      input.onchange = () => {
+        // a server whose files run in compiles: plain http could be changed by anyone on the way ('' = the default)
+        const bad = !!meta.url && input.value.trim() !== '' && !isSecureUrl(input.value.trim())
+        problem.hidden = !bad
+        if (!bad) save(path, Array.isArray(def) ? input.value.split(',').map(s => s.trim()).filter(Boolean) : input.value.trim())
+      }
+      control = h('span', {}, input, problem)
       wide = true
     }
     const row = h('div', { class: `field${wide ? ' wide' : ''}` }, label, control)

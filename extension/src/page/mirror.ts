@@ -1,7 +1,8 @@
 // Live copy of the whole project, kept current through a second real-time (socket.io) connection.
-// Docs: joined once, then every op applied as it arrives (history-ot docs are re-fetched instead).
+// Docs: joined once, then every op applied as it arrives (history-ot docs with tracked changes are re-fetched).
 // Files: downloaded once per content hash and cached in IndexedDB across sessions.
 // The engine gets diffs computed against what it last received (see takeSync).
+import { isSafeName } from '../shared/safe-path'
 import type { SyncPayload } from '../shared/messages'
 import type { Settings } from '../shared/settings'
 import { getBlob, putBlob } from './blob-cache'
@@ -258,15 +259,22 @@ export class ProjectMirror {
     this.broken = true
   }
 
+  /** The entity's project-relative path, or null if it's detached or a name in it isn't a plain file name (a server
+   *  could send "..", a slash or the like; such files are left out of compiles). */
   pathOf(id: string): string | null {
     const parts: string[] = []
     let e = this.entities.get(id)
     while (e && e.parent !== null) {
+      if (!isSafeName(e.name)) {
+        if (!this.unsafeNames.has(e.name)) { this.unsafeNames.add(e.name); this.log(`left out of compiles: unusable file name ${JSON.stringify(String(e.name).slice(0, 100))}`) }
+        return null
+      }
       parts.unshift(e.name)
       e = this.entities.get(e.parent)
     }
     return e ? parts.join('/') : null
   }
+  private unsafeNames = new Set<string>()
 
   /** Doc OT types by path (debugging/tests). */
   docTypes(): Record<string, string> {

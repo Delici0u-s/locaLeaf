@@ -290,7 +290,7 @@ function defaultSteps(c) {
 async function runCase(c, A, B) {
   const project = loadProject(c)
   if (!project) return { skipped: `project not found (${c.fixture ? 'bench fixture not downloaded' : c.project ?? c.name})` }
-  const projectId = `p-${c.name}`
+  const projectId = `p-${c.name}`.replace(/[^A-Za-z0-9_-]/g, '_') // the engine takes plain ids only
   const problems = []
   const trail = []
   const ms = { A: 0, B: 0 }

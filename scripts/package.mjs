@@ -2,22 +2,32 @@
 // THIRD_PARTY.md: release/localeaf-<version>.zip (Chromium: unzip, then "Load unpacked" on the folder) and
 // release/localeaf-firefox-<version>.zip (Firefox: signed by addons.mozilla.org before it installs permanently).
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, rmSync, statSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROOT, readJson } from './lib.mjs'
 
 const version = readJson('package.json').version
+// a release of an existing version isn't silently replaced (bump the version, or pass --force)
+const force = process.argv.includes('--force')
 const TARGETS = [
   { browser: 'chromium', dir: 'dist-release', zip: `localeaf-${version}.zip` },
   { browser: 'firefox', dir: 'dist-release-firefox', zip: `localeaf-firefox-${version}.zip` },
 ]
 mkdirSync(join(ROOT, 'release'), { recursive: true })
+const existing = TARGETS.map(t => join(ROOT, 'release', t.zip)).filter(existsSync)
+if (existing.length && !force) {
+  console.error(`release ${version} exists already (${existing.join(', ')}): bump the version in package.json, or pass --force to replace it`)
+  process.exit(1)
+}
 for (const t of TARGETS) {
   execFileSync(process.execPath, [join(ROOT, 'scripts/build.mjs')], {
     stdio: 'inherit',
     // a release must not carry anyone's server address: ignore localeaf.local.json
-    env: { ...process.env, LOCALEAF_BROWSER: t.browser, OLR_DIST_DIR: t.dir, LOCALEAF_SITES: '', LOCALEAF_ANY_SITE: '0' },
+    // nor test hooks, even when packaged from a shell that has OLR_TEST_HOOKS set
+    env: { ...process.env, LOCALEAF_BROWSER: t.browser, OLR_DIST_DIR: t.dir, LOCALEAF_SITES: '', LOCALEAF_ANY_SITE: '0', OLR_TEST_HOOKS: '0' },
   })
+  const worker = readFileSync(join(ROOT, t.dir, 'engine-worker.js'), 'utf8')
+  if (!worker.includes('"debugAbort" && false')) throw new Error(`${t.dir}: the engine worker looks like a test build (test hooks on); not packaged`)
   // the license and third-party notices travel with the program (AGPL-3.0)
   copyFileSync(join(ROOT, 'LICENSE'), join(ROOT, t.dir, 'LICENSE'))
   copyFileSync(join(ROOT, 'docs/THIRD_PARTY.md'), join(ROOT, t.dir, 'THIRD_PARTY.md'))

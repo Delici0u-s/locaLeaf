@@ -4,6 +4,7 @@ import { fromBase64, toWire, wireSize } from '../shared/bytes'
 import { ENGINE_PORT, EXT_CHANNEL, OFF_HERE, PAGE_CHANNEL, type CompileReply, type EngineReply, type EngineRequest, type HelloReply, type PageRequest, type SyncPayload, type WireSync } from '../shared/messages'
 import { getStored, mergeSettings, type Settings } from '../shared/settings'
 import { isEnabled } from '../shared/sites'
+import { engineProjectId, isSafePath, isSafeProjectId } from '../shared/safe-path'
 import engineConfig from '../../../config/engine.json'
 
 let port: chrome.runtime.Port | null = null
@@ -67,24 +68,57 @@ async function settings() {
   return mergeSettings(await getStored('settings'))
 }
 
+// Everything the page asks is untrusted: any script in the page can post these messages (an XSS on the site, another
+// extension, a self-hosted site that isn't what it claims). So every request checks that LocaLeaf is on for this
+// exact origin, a tab works on the one project it said hello for (under a key that includes the site), and the page
+// may change only where its progress chip sits.
+
+/** The project this tab said hello for, and the engine's key for it (site + project). */
+let project: { id: string; engineId: string } | null = null
+
+/** Settings the page itself may change (dragging the progress chip); everything else only in the popup. */
+function pagePatch(patch: unknown): Partial<Settings> {
+  const p = (patch ?? {}) as Record<string, unknown>
+  const fraction = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1
+  if (Object.keys(p).some(k => !['statusPosition', 'statusX', 'statusY'].includes(k)) || p.statusPosition !== 'custom' || !fraction(p.statusX) || !fraction(p.statusY)) {
+    throw new Error('the page may only move the progress chip')
+  }
+  return { statusPosition: 'custom', statusX: p.statusX as number, statusY: p.statusY as number }
+}
+
+function checkSync(sync: SyncPayload) {
+  const bad = [...sync.writes.map(w => w.path), ...sync.deletes].find(p => !isSafePath(p))
+  if (bad !== undefined) throw new Error(`refused a file path: ${JSON.stringify(String(bad).slice(0, 200))}`)
+}
+
+function ownProject(projectId?: string): { id: string; engineId: string } {
+  if (!project || (projectId !== undefined && projectId !== project.id)) throw new Error('this tab works on another project')
+  return project
+}
+
 async function handle(req: PageRequest): Promise<unknown> {
+  // match patterns can't name a port (Firefox), so this may run on another port of an enabled host
+  if (!isEnabled(location.origin, await getStored('origins'))) throw new Error(OFF_HERE)
   switch (req.type) {
     case 'hello': {
-      // match patterns can't name a port (Firefox), so this may run on another port of an enabled host
-      if (!isEnabled(location.origin, await getStored('origins'))) throw new Error(OFF_HERE)
+      if (!isSafeProjectId(req.projectId)) throw new Error('not a project id')
+      if (project && project.id !== req.projectId) throw new Error('this tab works on another project')
+      project = { id: req.projectId, engineId: engineProjectId(location.origin, req.projectId) }
       const modes = await getStored('projectModes')
       enginePort().catch(() => undefined) // start the engine early: it takes a few seconds
       return { settings: await settings(), mode: modes[req.projectId] ?? 'local', texliveYear: engineConfig.texliveYear } satisfies HelloReply
     }
     case 'compile': {
+      const { engineId } = ownProject(req.projectId)
+      checkSync(req.sync)
       stopRequested = false
       const s = await settings()
       for (const chunk of chunkSync(req.sync, s.maxSyncChunkBytes)) {
-        const r = await engine({ type: 'sync', projectId: req.projectId, clientId: req.clientId, sync: chunk, expectEpoch: req.expectEpoch })
+        const r = await engine({ type: 'sync', projectId: engineId, clientId: req.clientId, sync: chunk, expectEpoch: req.expectEpoch })
         if (r.kind === 'epochMismatch') return { kind: 'epochMismatch', epoch: r.epoch } satisfies CompileReply
       }
       if (stopRequested) throw new Error('compile stopped')
-      const r = await engine({ type: 'compile', projectId: req.projectId, options: req.options })
+      const r = await engine({ type: 'compile', projectId: engineId, options: req.options })
       if (r.kind !== 'compiled') throw new Error(`unexpected engine reply ${r.kind}`)
       const files = Object.fromEntries(Object.entries(r.result.files).map(([k, v]) => [k, fromBase64(v)]))
       return { kind: 'done', epoch: r.epoch, result: { ...r.result, files } } satisfies CompileReply
@@ -92,19 +126,21 @@ async function handle(req: PageRequest): Promise<unknown> {
     case 'live':
       return chrome.runtime.sendMessage({ type: 'live', state: req.state, text: req.text, newPage: req.newPage })
     case 'updateSettings': {
+      const patch = pagePatch(req.patch)
       const current = await getStored('settings')
-      await chrome.storage.local.set({ settings: { ...current, ...req.patch } })
+      await chrome.storage.local.set({ settings: { ...current, ...patch } })
       return null
     }
     case 'stop':
+      ownProject()
       stopRequested = true
       return engine({ type: 'stop' })
     case 'clear':
-      return engine({ type: 'clear', projectId: req.projectId })
+      return engine({ type: 'clear', projectId: ownProject(req.projectId).engineId })
     case 'debugAbort':
       return engine({ type: 'debugAbort' })
     case 'status':
-      return chrome.runtime.sendMessage({ ...req, type: 'status' })
+      return chrome.runtime.sendMessage({ type: 'status', state: req.state, detail: typeof req.detail === 'string' ? req.detail.slice(0, 500) : undefined, projectId: ownProject(req.projectId).id, ms: req.ms, cached: req.cached })
   }
 }
 

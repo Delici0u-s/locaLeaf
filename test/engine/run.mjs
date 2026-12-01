@@ -50,7 +50,7 @@ try {
     const urlBase = fx ? `/fixtures/${fx.name}` : `/projects/${c.project}`
     const files = listFiles(dir).map(p => ({ path: p, url: `${urlBase}/${p.split('/').map(encodeURIComponent).join('/')}` }))
     const opts = { main: fx?.main ?? c.main, compiler: fx?.compiler ?? c.compiler, draft: !!c.draft, stopOnFirstError: !!c.stopOnFirstError }
-    const projectId = c.name
+    const projectId = c.name.replace(/[^A-Za-z0-9_-]/g, '_') // the engine takes plain ids only
 
     await page.evaluate(([id, f]) => window.engine.sync(id, f, { reset: true }), [projectId, files])
     const first = await page.evaluate(([id, o]) => window.engine.compile(id, o), [projectId, opts])
@@ -130,14 +130,14 @@ try {
     // exactly the sources of the saved build (the test's last step edited one file): PDF without a TeX run
     const editPath = fx.edit ?? fx.main
     const edited = appendEdit(readFileSync(join(dir, editPath), 'utf8'), 1)
-    await page.evaluate(([f, ov]) => window.engine.sync('fixture:lshort', f, { reset: true, overrides: ov }), [files, { [editPath]: edited }])
-    const instant = await page.evaluate(([o]) => window.engine.compile('fixture:lshort', o), [{ main: fx.main, compiler: fx.compiler, draft: false, stopOnFirstError: false }])
+    await page.evaluate(([f, ov]) => window.engine.sync('fixture_lshort', f, { reset: true, overrides: ov }), [files, { [editPath]: edited }])
+    const instant = await page.evaluate(([o]) => window.engine.compile('fixture_lshort', o), [{ main: fx.main, compiler: fx.compiler, draft: false, stopOnFirstError: false }])
     const instantOk = instant.status === 'success' && instant.cached && instant.pdfBytes > 0 && instant.ms < 1000
     if (!instantOk) failed++
     results.push({ case: 'reopen unchanged: instant', result: instantOk ? 'ok' : 'FAIL', first: `${(instant.ms / 1000).toFixed(2)}s/${instant.cached ? 'cached' : `${instant.passes.length}p`}`, unchanged: '', edit: '', status: instant.status, errors: instant.errors })
     // one line different from the saved build: incremental
-    await page.evaluate(([f]) => window.engine.sync('fixture:lshort', f, { reset: true }), [files])
-    const r = await page.evaluate(([o]) => window.engine.compile('fixture:lshort', o), [{ main: fx.main, compiler: fx.compiler, draft: false, stopOnFirstError: false }])
+    await page.evaluate(([f]) => window.engine.sync('fixture_lshort', f, { reset: true }), [files])
+    const r = await page.evaluate(([o]) => window.engine.compile('fixture_lshort', o), [{ main: fx.main, compiler: fx.compiler, draft: false, stopOnFirstError: false }])
     // the property is fewer TeX passes than a cold build (time alone varies with machine load)
     const firstS = parseFloat(bookCase.first)
     const firstPasses = Number(bookCase.first.match(/(\d+)p$/)?.[1])

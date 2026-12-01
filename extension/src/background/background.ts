@@ -1,5 +1,6 @@
 // Background: engine lifecycle, per-origin script registration, badge. Chromium: a service worker that opens the
 // offscreen document for the engine. Firefox (no offscreen documents): a background page that runs the engine itself.
+import { isSafeProjectId } from '../shared/safe-path'
 import { listenForEngineRequests, shutdownEngineHost, startEngineHost } from '../offscreen/host'
 import { EMPTY_STATS, STORAGE_KEYS, getStored, mergeSettings, type CompileStats } from '../shared/settings'
 import { lastKey, liveKey, type BackgroundRequest, type LastCompile, type LiveState } from '../shared/messages'
@@ -109,7 +110,11 @@ chrome.tabs.onRemoved.addListener(tabId => { chrome.storage.session.remove([live
 // ---- compile statistics ----
 
 let statsWrite: Promise<void> = Promise.resolve()
+/** Projects kept in the per-project statistics; the least recently compiled go first. */
+const MAX_STATS_PROJECTS = 200
 function recordStats(projectId: string, where: 'local' | 'server', ms: number) {
+  // tabs report these, and a tab's page isn't trusted: plain project ids and real durations only
+  if (!isSafeProjectId(projectId) || !Number.isFinite(ms) || ms < 0) return
   const add = (s: CompileStats): CompileStats => ({
     ...s,
     [where]: s[where] + 1,
@@ -122,6 +127,10 @@ function recordStats(projectId: string, where: 'local' | 'server', ms: number) {
     const stats = await getStored('stats')
     stats.total = add({ ...EMPTY_STATS, ...stats.total })
     stats.projects[projectId] = add({ ...EMPTY_STATS, ...stats.projects[projectId] })
+    const ids = Object.keys(stats.projects)
+    if (ids.length > MAX_STATS_PROJECTS) {
+      for (const id of ids.sort((a, b) => (stats.projects[a].lastAt ?? 0) - (stats.projects[b].lastAt ?? 0)).slice(0, ids.length - MAX_STATS_PROJECTS)) delete stats.projects[id]
+    }
     await chrome.storage.local.set({ stats })
   }).catch(() => undefined)
 }
@@ -191,7 +200,7 @@ chrome.runtime.onMessage.addListener((msg: BackgroundRequest, sender, sendRespon
     case 'live': {
       const tabId = sender.tab?.id
       // a new page's badge doesn't carry the previous page's last compile
-      if (tabId !== undefined) updateBadge(tabId, { live: { state: msg.state, text: msg.text }, ...(msg.newPage ? { last: null } : {}) })
+      if (tabId !== undefined) updateBadge(tabId, { live: { state: msg.state, text: String(msg.text).slice(0, 300) }, ...(msg.newPage ? { last: null } : {}) })
       sendResponse({ ok: true })
       return false
     }

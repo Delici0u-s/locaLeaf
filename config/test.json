@@ -14,14 +14,16 @@
     "e2e-firefox": 600000,
     "e2e-early": 600000,
     "e2e-early-adversarial": 1800000,
-    "engine-preamble": 1500000
+    "engine-preamble": 1500000,
+    "engine-security": 600000
   },
   "step": {
     "default": 180000,
     "e2e-fixtures": 300000,
     "e2e-extremes": 420000,
     "engine": 300000,
-    "engine-preamble": 300000
+    "engine-preamble": 300000,
+    "engine-security": 300000
   },
   "extensionDefaults": { "raceWhileCold": false },
   "$extensionDefaults": "Setting defaults in test builds (dist-test): most e2e tests check that compiles stay local, so the warm-up race with the server is off unless a test turns it on (test/e2e/race.mjs).",

@@ -1,9 +1,11 @@
 // Engine worker: TeX Live 2026 in WebAssembly (texlyre-busytex), driven by our own latexmk-like loop.
-// Classic worker (busytex's scripts use importScripts). One instance serves all projects; each project
-// keeps its files in the in-memory FS between compiles, so recompiles only write what changed.
+// Classic worker (busytex's scripts use importScripts). One instance serves all projects, but only the project being
+// worked on has its files in the in-memory FS: TeX can read any absolute path, so the others (possibly of other sites)
+// wait in memory (activate()). A project keeps its files between compiles, so recompiles only write what changed.
 import type { CompileMessage, CompileResult, EngineSettings, FromWorker, SyncMessage, ToWorker } from './protocol'
 import { kpseFormat, packageFiles } from './ctan'
 import { FormatCache, type CompileContext } from './format-cache'
+import { isSafeEngineProjectId, isSafePath } from '../shared/safe-path'
 import { applyDraft, bibtexKey, countErrors, dirname, extname, fontKey, hashBytes, joinPath, missingFiles, missingFonts, missingPackages, needsShellEscape, packageServerKey, sameSnapshot, skipLookup } from './latexmk'
 
 // Typed loosely: the project compiles with the DOM lib, not WebWorker.
@@ -33,6 +35,8 @@ interface ProjectState {
   version: number
   /** An early compile's background follow-up (fast preamble), started once a real request reuses its result. */
   afterEarly?: () => void
+  /** The project's folder (relative path → bytes) while another project is active. */
+  stash?: Map<string, Uint8Array>
 }
 
 let pipeline: any = null
@@ -44,8 +48,9 @@ let fontIndexUrl = ''
 let fontIndex: Promise<{ names: Record<string, string[]> } | null> | null = null
 let ctanMirror = ''
 let texliveIndexUrl = ''
-/** config/texlive-files.json.gz: file → TeX Live package, and the kpathsea formats whose files are all listed. */
-interface TexliveIndex { files: Record<string, string>; formats: number[] }
+/** config/texlive-files.json.gz: file → TeX Live package, the kpathsea formats whose files are all listed, and each
+ *  package archive's sha512. */
+interface TexliveIndex { files: Record<string, string>; formats: number[]; /** package → sha512 of its archive */ checksums?: Record<string, string> }
 let texliveIndex: Promise<TexliveIndex | null> | null = null
 /** Names whose package-server lookup was answered locally this compile (not in TeX Live's file list). */
 const skipped = new Set<string>()
@@ -239,8 +244,58 @@ function state(projectId: string): ProjectState {
 
 const projectDir = (projectId: string) => joinPath(PROJECTS_ROOT, projectId)
 
+/** Requests come from pages, which aren't trusted with names: one safe segment per project, safe relative paths. */
+function checkProject(projectId: unknown): asserts projectId is string {
+  if (!isSafeEngineProjectId(projectId)) throw new Error('refused: not a project key')
+}
+function checkPath(path: unknown): asserts path is string {
+  if (!isSafePath(path)) throw new Error(`refused a file path: ${JSON.stringify(String(path).slice(0, 200))}`)
+}
+
+/** The project whose files are in the FS. */
+let active: string | null = null
+
+/** Puts the project's files into the FS and every other project's into memory, so a compile can't read (by absolute
+ *  path, or by listing folders in Lua) another project, of this site or another. Background work of the project
+ *  moved out stops at its next check (its version changes). */
+function activate(projectId: string) {
+  if (active === projectId) return
+  const FS = Module.FS
+  if (active !== null) {
+    const was = projects.get(active)
+    const dir = projectDir(active)
+    if (was) {
+      was.stash = new Map(listFiles(dir).map(p => [p, FS.readFile(joinPath(dir, p)) as Uint8Array]))
+      was.version++
+    }
+    FS.chdir('/')
+    rmTree(dir)
+    formats.unload(active)
+  }
+  active = projectId
+  const st = projects.get(projectId)
+  if (st?.stash) {
+    const dir = projectDir(projectId)
+    for (const [p, bytes] of st.stash) {
+      const full = joinPath(dir, p)
+      mkdirP(dirname(full))
+      FS.writeFile(full, bytes)
+    }
+    st.stash = undefined
+  }
+}
+
+/** SHA-256 of a source file: a page decides what's written, so equal hashes must mean equal content. */
+async function sourceHash(bytes: Uint8Array): Promise<string> {
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as BufferSource))
+  return [...d].map(b => b.toString(16).padStart(2, '0')).join('')
+}
+
 async function sync(msg: SyncMessage) {
   const FS = Module.FS
+  checkProject(msg.projectId)
+  for (const w of msg.writes) checkPath(w.path)
+  for (const p of msg.deletes) checkPath(p)
   const root = projectDir(msg.projectId)
   if (!msg.reset && !projects.has(msg.projectId)) {
     // We don't have this project (evicted or never seen): a diff isn't enough.
@@ -249,6 +304,7 @@ async function sync(msg: SyncMessage) {
   }
   const fresh = !projects.has(msg.projectId)
   const st = state(msg.projectId)
+  activate(msg.projectId)
   const saved = fresh ? await restoreBuild(msg.projectId, st) : null
   st.lastUsed = performance.now()
   mkdirP(root)
@@ -265,7 +321,7 @@ async function sync(msg: SyncMessage) {
   }
   for (const { path, content } of msg.writes) {
     const bytes = typeof content === 'string' ? enc.encode(content) : content
-    const hash = hashBytes(bytes)
+    const hash = await sourceHash(bytes)
     if (st.sources.get(path) === hash) continue
     const full = joinPath(root, path)
     mkdirP(dirname(full))
@@ -290,8 +346,7 @@ function evictIfNeeded(keep: string) {
   const others = [...projects].filter(([id]) => id !== keep).sort((a, b) => a[1].lastUsed - b[1].lastUsed)
   while (others.length && projects.size > Math.max(1, settings.maxProjects)) {
     const [id] = others.shift()!
-    Module.FS.chdir('/')
-    rmTree(projectDir(id))
+    if (id === active) { Module.FS.chdir('/'); rmTree(projectDir(id)); active = null }
     projects.delete(id)
     formats.evict(id)
   }
@@ -311,8 +366,10 @@ function rmTree(dir: string) {
 
 /** Deletes everything except the sources ("Clear cached files" in Overleaf). */
 function clear(projectId: string) {
+  checkProject(projectId)
   const st = projects.get(projectId)
   if (!st) return
+  activate(projectId)
   const root = projectDir(projectId)
   for (const path of listFiles(root)) {
     if (!st.sources.has(path)) Module.FS.unlink(joinPath(root, path))
@@ -327,7 +384,10 @@ function clear(projectId: string) {
 async function compile(msg: CompileMessage): Promise<CompileResult> {
   const t0 = performance.now()
   const FS = Module.FS
+  checkProject(msg.projectId)
+  checkPath(msg.main)
   const st = state(msg.projectId)
+  activate(msg.projectId)
   const root = projectDir(msg.projectId)
   const optionsKey = JSON.stringify([msg.main, msg.compiler, msg.draft, msg.stopOnFirstError])
 
@@ -509,7 +569,7 @@ async function fontBytes(file: string): Promise<Uint8Array | null> {
 function loadTexliveIndex(): Promise<TexliveIndex | null> {
   texliveIndex ??= fetch(texliveIndexUrl)
     .then(r => (r.ok ? new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).json() : null))
-    .then(j => (j?.files ? { files: j.files, formats: j.formats ?? [] } : null), () => null)
+    .then(j => (j?.files ? { files: j.files, formats: j.formats ?? [], checksums: j.checksums ?? {} } : null), () => null)
   return texliveIndex
 }
 
@@ -567,12 +627,15 @@ function ctanPackage(pkg: string): Promise<TarEntryLike[]> {
   let p = ctanPackages.get(pkg)
   if (!p) {
     post({ type: 'progress', text: `downloading TeX Live package "${pkg}" from CTAN` })
-    p = packageFiles(ctanMirror, pkg, cached, {
+    p = (async () => packageFiles(ctanMirror, pkg, cached, {
       maxBytes: settings.maxCtanPackageMB * 1024 * 1024,
+      maxUnpackedBytes: settings.maxCtanUnpackedMB * 1024 * 1024,
+      sha512: (await loadTexliveIndex())?.checksums?.[pkg],
+      onRejected: why => post({ type: 'progress', text: `not using TeX Live package "${pkg}" from CTAN: ${why}` }),
       timeoutMs: settings.downloadTimeoutSeconds * 1000,
       onTooLarge: bytes => post({ type: 'progress', text: `skipping TeX Live package "${pkg}": ${(bytes / 1048576).toFixed(0)} MB is over the ${settings.maxCtanPackageMB} MB limit` }),
       onProgress: (loaded, total) => post({ type: 'progress', text: `downloading TeX Live package "${pkg}" from CTAN: ${mb(loaded)}${total ? ` of ${mb(total)} (${Math.round((100 * loaded) / total)}%)` : ''}` }),
-    }).then(entries => {
+    }))().then(entries => {
       for (const e of entries) {
         const name = e.path.slice(e.path.lastIndexOf('/') + 1)
         Module.kpse_remote_register(name, kpseFormat(name), e.bytes)
@@ -703,13 +766,29 @@ async function persistCaches() {
     persisted.set(path, stamp)
     changed = true
   }
-  if (changed) await cachePut(PERSIST_INDEX, new TextEncoder().encode(JSON.stringify([...persisted])).buffer)
+  if (changed) {
+    await cachePut(PERSIST_SERVER, new TextEncoder().encode(remoteEndpoint).buffer)
+    await cachePut(PERSIST_INDEX, new TextEncoder().encode(JSON.stringify([...persisted])).buffer)
+  }
   post({ type: 'print', text: `persist: ${current.length} cache files, ${persisted.size} saved (${(total / 1048576).toFixed(1)} MB)` })
 }
+
+/** Which package server the persisted files came from: files of another server (an earlier setting) are never used. */
+const PERSIST_SERVER = 'persist:server'
 
 async function restorePersisted() {
   const index = await cacheGet(PERSIST_INDEX)
   if (!index) return
+  const server = await cacheGet(PERSIST_SERVER)
+  if (!server || new TextDecoder().decode(server) !== remoteEndpoint) {
+    post({ type: 'print', text: 'persist: saved caches are from another package server, not used' })
+    // their files go too (they'd otherwise keep up to persistCacheMB of storage)
+    for (const [path] of JSON.parse(new TextDecoder().decode(index)) as [string, string][]) await idbDelete(`persist:${path}`).catch(() => undefined)
+    persisted = new Map()
+    await cachePut(PERSIST_INDEX, new TextEncoder().encode('[]').buffer)
+    await cachePut(PERSIST_SERVER, new TextEncoder().encode(remoteEndpoint).buffer)
+    return
+  }
   persisted = new Map(JSON.parse(new TextDecoder().decode(index)))
   let restored = 0
   const failures: Record<string, number> = {}

@@ -110,6 +110,7 @@
       "help": "0: no limit."
     },
     "remoteEndpoint": {
+      "url": true,
       "label": "Package server",
       "help": "Single files by name. Empty: off."
     },
@@ -118,6 +119,7 @@
       "help": "For files the package server lacks."
     },
     "ctanMirror": {
+      "url": true,
       "label": "CTAN mirror"
     },
     "engine.fetchMissingFonts": {

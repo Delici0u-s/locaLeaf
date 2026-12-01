@@ -19,6 +19,8 @@ export interface EngineSettings {
   fetchFromCtan: boolean
   /** CTAN packages larger than this aren't downloaded (some are hundreds of MB); their files go to the server. */
   maxCtanPackageMB: number
+  /** A CTAN package that unpacks to more than this isn't used. */
+  maxCtanUnpackedMB: number
   /** Give up on a single download (package, font) after this long. */
   downloadTimeoutSeconds: number
   /** Keep converted fonts and package-server files across engine restarts, up to this size (0: off). */

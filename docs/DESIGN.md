@@ -294,7 +294,8 @@ and later maybe `NativeBackend` (native messaging). The router picks one based o
    work against local builds, and pdf.js loads through the patched `fetch` (main thread) as expected.
 2. ✅ **Extension v1:** MV3 extension (`extension/`), engine in an offscreen document, our own engine driver
    (`extension/src/engine/worker.ts`) instead of a forked `busytex_pipeline.js`. It reuses busytex's module and
-   runs a latexmk-like loop with a persistent per-project FS. All compile settings, stop, clear cache and server
+   runs a latexmk-like loop with a persistent per-project FS (only the active project's folder is in the WASM file
+   system; the others wait in memory, so a document can't read another project). All compile settings, stop, clear cache and server
    fallback work, plus idle shutdown and an LRU project limit.
    *Deviation:* no zip snapshot step. The live mirror (3.) was built directly.
 3. ✅ **Live mirror:** second real-time connection, sharejs-text-ot ops applied as they arrive (history-ot docs

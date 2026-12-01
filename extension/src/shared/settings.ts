@@ -1,4 +1,5 @@
 // User settings: defaults from config/settings.defaults.json, overrides in chrome.storage.local.
+import { isSecureUrl } from './safe-path'
 import defaults from '../../../config/settings.defaults.json'
 import type { EngineSettings } from '../engine/protocol'
 
@@ -47,7 +48,11 @@ const BASE = stripComments(defaults) as Settings
 export const DEFAULT_SETTINGS: Settings = { ...BASE, ...BUILD_OVERRIDES, engine: { ...BASE.engine, ...BUILD_OVERRIDES.engine } }
 
 export function mergeSettings(overrides: Partial<Settings> | undefined): Settings {
-  return { ...DEFAULT_SETTINGS, ...overrides, engine: { ...DEFAULT_SETTINGS.engine, ...overrides?.engine } }
+  const s = { ...DEFAULT_SETTINGS, ...overrides, engine: { ...DEFAULT_SETTINGS.engine, ...overrides?.engine } }
+  // the servers whose files run in compiles: never a plain-http one (the popup refuses them too)
+  if (s.remoteEndpoint !== '' && !isSecureUrl(s.remoteEndpoint)) s.remoteEndpoint = DEFAULT_SETTINGS.remoteEndpoint // '' = no package server
+  if (!isSecureUrl(s.ctanMirror)) s.ctanMirror = DEFAULT_SETTINGS.ctanMirror
+  return s
 }
 
 /** Keys starting with "$" are documentation in the JSON file. */

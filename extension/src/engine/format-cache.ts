@@ -511,6 +511,13 @@ export class FormatCache {
   }
 
   /** The project left the engine's memory (maxProjects): drop its folder; it comes back from IndexedDB. */
+  /** The project's files left the FS (another project is active): its format folder goes too (a compile could read
+   *  it by absolute path); the format stays in memory and is written back when used. */
+  unload(projectId: string) {
+    this.written.delete(projectId)
+    this.e.rmTree(this.dir(projectId))
+  }
+
   evict(projectId: string) {
     this.generation.set(projectId, this.gen(projectId) + 1)
     clearTimeout(this.timers.get(projectId))

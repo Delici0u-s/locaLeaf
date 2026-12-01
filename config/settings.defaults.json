@@ -31,6 +31,8 @@
     "fetchMissingFonts": true,
     "fetchFromCtan": true,
     "maxCtanPackageMB": 60,
+    "maxCtanUnpackedMB": 400,
+    "$maxCtanUnpackedMB": "A CTAN package that unpacks to more than this isn't used (a broken or hostile archive could otherwise fill the memory).",
     "downloadTimeoutSeconds": 120,
     "$maxCtanPackageMB": "CTAN packages larger than this aren't downloaded (font collections like Noto are hundreds of MB); projects needing them compile on the server.",
     "persistCacheMB": 300,
