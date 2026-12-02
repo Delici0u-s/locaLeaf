@@ -33,14 +33,9 @@ caches.
 
 ### Firefox
 
-Needs Firefox 140 or newer. LocaLeaf is on its way to Firefox Add-ons; until it's listed there, the release's
-`localeaf-firefox-<version>.xpi` is not yet signed by Mozilla, which regular Firefox requires for a permanent
-install. To try it:
-
-- **Any Firefox, until it restarts:** open `about:debugging` → *This Firefox* → *Load Temporary Add-on…* and
-  choose the `.xpi`.
-- **Permanently, in Firefox Developer Edition, Nightly or ESR:** set `xpinstall.signatures.required` to `false`
-  in `about:config`, then open the `.xpi` (drag it into a window).
+Needs Firefox 140 or newer. Install it from **[Firefox Add-ons](https://addons.mozilla.org/firefox/addon/localeaf/)**;
+Firefox keeps it up to date. (The signed `localeaf-firefox-<version>.xpi` in the
+[releases](https://github.com/Delici0u-s/locaLeaf/releases) is the same add-on, for installing it by hand.)
 
 The Firefox version downloads TeX Live (about 190 MB) once, on first use, instead of shipping it: Firefox
 Add-ons limits an add-on's size. It comes unmodified from LocaLeaf's
