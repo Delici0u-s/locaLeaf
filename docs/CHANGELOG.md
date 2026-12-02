@@ -2,14 +2,19 @@
 
 ## 0.2.1.3 (2026-12-02)
 
-Version `0.2.1-mozilla.3`: 0.2.1, resubmitted to Firefox Add-ons. Every file is the same in Chromium, except
-version and icons.
+Version `0.2.1-mozilla.3`, the version on Firefox Add-ons and the Chrome Web Store.
 
-- Firefox: the TeX Live bundle (192 MiB) is downloaded once on first use from LocaLeaf's GitHub release
-  `engine-busytex-1.4.1` (an unmodified copy, checked by SHA-256), instead of shipping in the package: the
-  package drops from 232 MB to 77 MB, and every busytex file in it is byte-for-byte the upstream release.
-- The build is reproducible on any Linux with Node 22 or 24: icons are committed PNGs (no ImageMagick), and
-  `font-index.json` and `texlive-files.json` are readable JSON in the source. See [BUILDING.md](BUILDING.md).
+- Firefox: the TeX Live bundle (192 MiB) is downloaded once on first use from LocaLeaf's
+  [engine repository](https://github.com/Delici0u-s/localeaf-engine) on GitHub Pages (an unmodified copy, checked
+  by SHA-256), instead of shipping in the package: the package drops from 232 MB to 77 MB, every busytex file in it
+  is byte-for-byte the upstream release, and the download needs no extra permission.
+- Turning LocaLeaf on for a site takes one click: the browser closes the popup while its permission prompt is
+  open, so the background now finishes the job once the permission is granted.
+- Fixed: pressing Stop while the engine was starting could leave the compile hanging.
+- The PDF check of the fast preamble ignores the dates and IDs in XMP metadata (documents with hyperxmp and the
+  like no longer lose their format to a timestamp).
+- The build is reproducible on any Linux with Node 22 or 24: icons are committed PNGs (no ImageMagick), and the
+  TeX Live and font indexes are readable text in the source. See [BUILDING.md](BUILDING.md).
 
 ## 0.2.1 (2026-12-01)
 
