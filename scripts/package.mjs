@@ -21,6 +21,10 @@ if (existing.length && !force) {
   console.error(`release ${version} exists already (${existing.join(', ')}): bump the version in package.json, or pass --force to replace it`)
   process.exit(1)
 }
+// The source for add-on reviewers: what the build needs, plus the build instructions, licenses and README. Not the
+// tests, benchmarks or dev tools (not needed, and test payloads out of context look like what reviewers reject).
+const SOURCE_PATHS = ['LICENSE', 'README.md', 'docs/BUILDING.md', 'docs/THIRD_PARTY.md', 'package.json', 'package-lock.json', 'tsconfig.json', 'scripts', 'config', 'extension', ':!scripts/test-all.mjs']
+
 for (const t of TARGETS) {
   execFileSync(process.execPath, [join(ROOT, 'scripts/build.mjs')], {
     stdio: 'inherit',
@@ -45,4 +49,15 @@ for (const t of TARGETS) {
     execFileSync('unzip', ['-q', zip, '-d', dir])
     console.log(`unpacked (${t.browser}): ${dir} (load it with "Load unpacked", then reload after each npm run package)`)
   }
+}
+
+// From the last commit, so it matches the packages only if those paths have no uncommitted changes.
+const sourceZip = join(ROOT, 'release', `localeaf-${version}-src.zip`)
+const dirty = execFileSync('git', ['status', '--porcelain', '--', ...SOURCE_PATHS], { cwd: ROOT, encoding: 'utf8' }).trim()
+if (dirty) {
+  console.log(`source: not written, uncommitted changes in it (commit first, then package again):\n${dirty}`)
+} else {
+  rmSync(sourceZip, { force: true })
+  execFileSync('git', ['archive', '--format=zip', '-o', sourceZip, 'HEAD', '--', ...SOURCE_PATHS], { cwd: ROOT })
+  console.log(`source: ${sourceZip} (${(statSync(sourceZip).size / 1048576).toFixed(1)} MB, from commit ${execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim()})`)
 }

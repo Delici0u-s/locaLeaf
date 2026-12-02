@@ -373,5 +373,7 @@ test('setupLine is one line with the state file filled in', () => {
 test('PDF comparison ignores XMP metadata dates, but not dates in the text', () => {
   const pdf = (xmpDate: string, text: string) => new TextEncoder().encode(`%PDF-1.5\n<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta><dc:date><rdf:Seq><rdf:li>${xmpDate}</rdf:li></rdf:Seq></dc:date><xmp:CreateDate>${xmpDate}</xmp:CreateDate></x:xmpmeta><?xpacket end="w"?>\nBT (${text}) Tj ET\n`)
   assert.equal(comparablePdf(pdf('2026-12-01T22:55:50+01:00', 'a')), comparablePdf(pdf('2026-12-01T22:55:51+01:00', 'a')))
+  const withId = (id: string) => new TextEncoder().encode(`<?xpacket begin=""?><xmpMM:InstanceID>uuid:${id}</xmpMM:InstanceID><?xpacket end="w"?>`)
+  assert.equal(comparablePdf(withId('604e5ac8-8ab5-4ba0-8274-a5366662d754')), comparablePdf(withId('8face2b8-6ac9-4114-8c09-dfb4a8f9086f')))
   assert.notEqual(comparablePdf(pdf('2026-12-01T22:55:50+01:00', '2026-12-01T22:55:50')), comparablePdf(pdf('2026-12-01T22:55:50+01:00', '2026-12-01T22:55:51')))
 })

@@ -3,6 +3,11 @@
 For anyone who wants to rebuild LocaLeaf's packages from source and check them, including the add-on reviewers
 at addons.mozilla.org and the Chrome Web Store. A rebuild gives the same files, byte for byte.
 
+The source package for reviewers (`release/localeaf-<version>-src.zip`, written by `npm run package` from the
+commit) contains what the build needs: `extension/`, `scripts/`, `config/`, `package.json`, `package-lock.json`,
+`tsconfig.json`, plus this file, the README, the license and third-party notices. Tests, benchmarks and development
+tools are in the full repository on GitHub.
+
 ## Environment
 
 - Linux, any distribution and architecture. Tested on Fedora 43, x86_64.

@@ -288,9 +288,9 @@ export function comparableLog(log: string): string {
 /** A PDF without what differs between any two runs: creation and modification dates, the document ID. */
 export function comparablePdf(pdf: Uint8Array): string {
   return latin1(pdf).replace(/\/(CreationDate|ModDate) \(D:[^)]*\)/g, '/$1 (D:X)').replace(/\/ID \[<[0-9A-Fa-f]+> ?<[0-9A-Fa-f]+>\]/g, '/ID [X]')
-    // XMP metadata (hyperxmp, pdfx, …) repeats the dates as ISO 8601; only inside the packet, so a date in the
-    // document's text still counts
-    .replace(/<\?xpacket begin[\s\S]*?<\?xpacket end[^>]*>/g, xmp => xmp.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)?/g, 'X'))
+    // XMP metadata (hyperxmp, pdfx, …) repeats the dates as ISO 8601, and its document/instance IDs (uuid:…) are made
+    // from the time too; only inside the packet, so a date in the document's text still counts
+    .replace(/<\?xpacket begin[\s\S]*?<\?xpacket end[^>]*>/g, xmp => xmp.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)?/g, 'X').replace(/uuid:[0-9a-fA-F-]{36}/g, 'uuid:X'))
 }
 
 /** SyncTeX (uncompressed) with input tags replaced by file names and the byte-offset lines dropped. */

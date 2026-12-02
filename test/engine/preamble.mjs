@@ -160,9 +160,9 @@ async function buildSaved(e, projectId, since) {
 // ---- comparing ----
 
 const latin1 = b => Buffer.from(b, 'base64').toString('latin1')
-// as comparablePdf (extension/src/engine/preamble.ts): dates (also in XMP metadata, only inside its packet) and the ID
+// as comparablePdf (extension/src/engine/preamble.ts): dates and IDs (also in XMP metadata, only inside its packet)
 const normPdf = s => s.replace(/\/(CreationDate|ModDate) \(D:[^)]*\)/g, '/$1 (D:X)').replace(/\/ID\s*\[\s*<[0-9A-Fa-f]+>\s*<[0-9A-Fa-f]+>\s*\]/g, '/ID [X]')
-  .replace(/<\?xpacket begin[\s\S]*?<\?xpacket end[^>]*>/g, xmp => xmp.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)?/g, 'X'))
+  .replace(/<\?xpacket begin[\s\S]*?<\?xpacket end[^>]*>/g, xmp => xmp.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)?/g, 'X').replace(/uuid:[0-9a-fA-F-]{36}/g, 'uuid:X'))
 function normLog(s) {
   const lines = s.split('\n')
   lines[0] = lines[0].replace(/ +\d+ [A-Z]{3} \d{4} \d\d:\d\d$/, '')
