@@ -70,6 +70,8 @@ export type EngineReply =
 // ---- runtime messages to the background ----
 export type BackgroundRequest =
   | { type: 'ensureEngine' }
+  /** From the popup: turn LocaLeaf on for origin now, or (whenGranted) once the browser grants its permission. */
+  | { type: 'enableSite'; origin: string; tabId?: number; whenGranted: boolean }
   | { type: 'offscreenReady' }
   | { type: 'closeEngine' }
   | { type: 'getEngineConfig' }

@@ -4,11 +4,12 @@
 // firefoxBackgroundIdleMs), so every compile longer than that also checks that the background page, which runs
 // the engine in Firefox, is kept alive.
 // The Firefox build leaves the TeX Live bundle out (config/firefox.json downloadAssets) and downloads it on first
-// use; here from a local server with vendor/busytex instead of GitHub, through the same download and SHA-256 check.
+// use, in pieces, without host permission (GitHub Pages allows cross-origin downloads); here from a local server
+// with the same pieces instead of GitHub Pages, through the same download and SHA-256 check.
 // Prereqs: Overleaf CE (dev/overleaf-ce) running; Firefox ≥ 140 (OLR_TEST_FIREFOX=/path, default: firefox on PATH).
 // Usage: node test/e2e/firefox.mjs
 import { execFileSync } from 'node:child_process'
-import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
@@ -29,7 +30,15 @@ const EXTENSION_UUID = '6f1e3c2a-5b7d-4e8f-9a0b-1c2d3e4f5a6b'
 const firefoxPath = process.env.OLR_TEST_FIREFOX ?? execFileSync('which', ['firefox'], { encoding: 'utf8' }).trim()
 
 const engineCfg = readJson('config/engine.json')
-const assets = await serve({ '/busytex/': join(ROOT, engineCfg.vendorDir) })
+// the pieces as on GitHub Pages (engine.json assetDownloadPartMB): byte ranges of the unmodified files
+const pieces = join(ROOT, 'test/.cache/engine-pieces')
+mkdirSync(pieces, { recursive: true })
+for (const name of readJson('config/firefox.json').downloadAssets) {
+  const bytes = readFileSync(join(ROOT, engineCfg.vendorDir, name))
+  const step = engineCfg.assetDownloadPartMB * 1024 * 1024
+  for (let i = 0; i * step < bytes.length; i++) writeFileSync(join(pieces, `${name}.part${i}`), bytes.subarray(i * step, (i + 1) * step))
+}
+const assets = await serve({ '/busytex/': pieces })
 h.onCleanup(() => assets.close?.())
 h.step('building the Firefox test build')
 execFileSync(process.execPath, [join(ROOT, 'scripts/build.mjs')], { stdio: 'ignore', env: { ...process.env, LOCALEAF_BROWSER: 'firefox', OLR_DIST_DIR: 'dist-firefox-test', LOCALEAF_SITES: OVERLEAF_URL, LOCALEAF_ANY_SITE: '0', OLR_TEST_HOOKS: '1', LOCALEAF_ASSET_URL: `${assets.origin}/busytex/{name}` } })

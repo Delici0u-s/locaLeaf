@@ -29,9 +29,9 @@ when you clear the Overleaf site's data in the browser. The popup can also reset
 
 - **Your Overleaf server:** LocaLeaf talks to the Overleaf site you are using, like the editor does, with your
   existing login. Nothing is sent anywhere else on its behalf.
-- **GitHub (Firefox version only):** on first use, LocaLeaf downloads the TeX Live bundle (about 190 MB) once
-  from LocaLeaf's GitHub releases (`github.com`, served from `release-assets.githubusercontent.com`). The request
-  contains nothing about you or your documents.
+- **GitHub Pages (Firefox version only):** on first use, LocaLeaf downloads the TeX Live bundle (about 190 MB)
+  once from `delici0u-s.github.io` (the repository `Delici0u-s/localeaf-engine`). The request contains nothing about
+  you or your documents.
 - **TeX package server** (by default TeXlyre's TeX Live file server, `texlive2026.texlyre.org`): when a document
   needs a TeX file or font that the bundled TeX Live doesn't contain, LocaLeaf asks this server for it by file name
   (for example `IEEEtran.cls`). The request contains only that name, which can be a name written in your document

@@ -28,11 +28,12 @@ const builtInSites = (process.env.LOCALEAF_SITES !== undefined ? process.env.LOC
 const anySite = process.env.LOCALEAF_ANY_SITE !== undefined ? process.env.LOCALEAF_ANY_SITE === '1' : localConfig.anySite === true
 
 // Engine files the Firefox build leaves out and downloads on first use, unmodified, checked against their SHA-256
-// (addons.mozilla.org: 250 MiB limit, and third-party files must stay byte-for-byte as released). LOCALEAF_ASSET_URL
-// overrides where from (the tests serve vendor/busytex themselves).
+// (addons.mozilla.org: 250 MiB limit, and third-party files must stay byte-for-byte as released). They're hosted in
+// pieces (engine.json assetDownloadPartMB) where cross-origin downloads need no host permission. LOCALEAF_ASSET_URL
+// overrides where from (the tests serve the pieces themselves).
 const downloads = firefox?.downloadAssets ?? []
 const assetUrl = (process.env.LOCALEAF_ASSET_URL ?? engine.assetDownloadUrl).replace('{version}', engine.busytexVersion)
-const assetHosts = downloads.length ? [...new Set([new URL(assetUrl).origin, ...(process.env.LOCALEAF_ASSET_URL ? [] : engine.assetRedirectHosts)])] : []
+const assetPartBytes = engine.assetDownloadPartMB * 1024 * 1024
 
 const vendor = join(ROOT, engine.vendorDir)
 if (!existsSync(join(vendor, '.version'))) {
@@ -52,7 +53,7 @@ const settingsOverrides = TEST_HOOKS ? readJson('config/test.json').extensionDef
 // Only the browser's own path is in the bundle (Firefox has no chrome.offscreen; tsconfig.json maps the Chromium one).
 const enginePlace = `./extension/src/background/${firefox ? 'engine-here' : 'engine-offscreen'}.ts`
 // charset utf8: text like … stays as written instead of \u2026 escapes (easier to read for add-on reviewers)
-const common = { absWorkingDir: ROOT, alias: { 'olr-engine-place': enginePlace }, charset: 'utf8', bundle: true, target: firefox?.esbuildTarget ?? 'chrome120', sourcemap: 'linked', logLevel: 'warning', legalComments: 'eof', define: { __TEST_HOOKS__: String(TEST_HOOKS), __SETTINGS_OVERRIDES__: JSON.stringify(settingsOverrides), __BUILTIN_SITES__: JSON.stringify(builtInSites), __ASSET_HOSTS__: JSON.stringify(assetHosts) } }
+const common = { absWorkingDir: ROOT, alias: { 'olr-engine-place': enginePlace }, charset: 'utf8', bundle: true, target: firefox?.esbuildTarget ?? 'chrome120', sourcemap: 'linked', logLevel: 'warning', legalComments: 'eof', define: { __TEST_HOOKS__: String(TEST_HOOKS), __SETTINGS_OVERRIDES__: JSON.stringify(settingsOverrides), __BUILTIN_SITES__: JSON.stringify(builtInSites) } }
 await Promise.all([
   build({ ...common, entryPoints: [join(SRC, 'background/background.ts')], outfile: join(DIST, 'background.js'), format: 'esm' }),
   build({ ...common, entryPoints: [join(SRC, 'content/content.ts')], outfile: join(DIST, 'content.js'), format: 'iife' }),
@@ -76,7 +77,7 @@ for (const name of names) {
   const size = statSync(join(vendor, name)).size
   if (downloads.includes(name)) {
     const sha256 = createHash('sha256').update(readFileSync(join(vendor, name))).digest('hex')
-    parts[name] = { download: assetUrl.replace('{name}', encodeURIComponent(name)), sha256, size }
+    parts[name] = { download: assetUrl.replace('{name}', encodeURIComponent(name)), pieces: Math.ceil(size / assetPartBytes), sha256, size }
     continue
   }
   if (size > partBytes) {
@@ -110,7 +111,7 @@ if (!/^\d+(\.\d+){0,3}$/.test(manifest.version)) throw new Error(`version ${pkg.
 if (builtInSites.length) {
   const mirror = new URL(readJson('config/settings.defaults.json').ctanMirror).origin
   // access granted up front; the background registers the page scripts for them (like for sites enabled in the popup)
-  manifest.host_permissions = [...new Set([...(manifest.host_permissions ?? []), ...builtInSites.map(hostPattern), hostPattern(mirror), ...assetHosts.map(hostPattern)])]
+  manifest.host_permissions = [...new Set([...(manifest.host_permissions ?? []), ...builtInSites.map(hostPattern), hostPattern(mirror)])]
   console.log(`built-in sites: ${builtInSites.join(', ')}`)
 }
 if (anySite) {

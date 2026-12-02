@@ -43,7 +43,9 @@ install. To try it:
   in `about:config`, then open the `.xpi` (drag it into a window).
 
 The Firefox version downloads TeX Live (about 190 MB) once, on first use, instead of shipping it: Firefox
-Add-ons limits an add-on's size. Turning LocaLeaf on for a site asks for access to GitHub for that download.
+Add-ons limits an add-on's size. It comes unmodified from LocaLeaf's
+[engine repository](https://github.com/Delici0u-s/localeaf-engine) on GitHub Pages and is checked against its
+SHA-256 before use.
 
 ## Getting started
 

@@ -15,7 +15,8 @@ export async function serve(routes) {
       if (typeof dir === 'object') { proxy(dir, path.slice(prefix.length), res); return }
       const file = join(dir, normalize(path.slice(prefix.length)).replace(/^(\.\.[/\\])+/, ''))
       if (!file.startsWith(dir) || !existsSync(file) || statSync(file).isDirectory()) break
-      res.writeHead(200, { 'Content-Type': MIME[extname(file)] ?? 'application/octet-stream', 'Content-Length': statSync(file).size })
+      // cross-origin downloads allowed, as GitHub Pages does (the Firefox build fetches engine files this way)
+      res.writeHead(200, { 'Content-Type': MIME[extname(file)] ?? 'application/octet-stream', 'Content-Length': statSync(file).size, 'Access-Control-Allow-Origin': '*' })
       createReadStream(file).pipe(res)
       return
     }

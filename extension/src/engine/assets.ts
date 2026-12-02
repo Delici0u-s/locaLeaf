@@ -7,8 +7,9 @@ export interface AssetEntry {
   /** Shipped in gzipped parts, joined when loaded. */
   count?: number
   gzip?: boolean
-  /** Not shipped: downloaded from here. */
+  /** Not shipped: downloaded from here, in pieces <download>.part0 … (joined, then checked against sha256). */
   download?: string
+  pieces?: number
   sha256?: string
   size: number
 }

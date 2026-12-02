@@ -65,10 +65,11 @@ extension APIs.
 `busytex/parts.json` is written by the build and lists the engine files that aren't in the package as such.
 
 - **Firefox:** `texlive-recommended.data`, the TeX Live bundle (192 MiB), is not in the package. With it, the
-  package would be over addons.mozilla.org's 250 MiB limit. LocaLeaf downloads it once, on first use, from an
-  unmodified copy attached to the release
-  [engine-busytex-1.4.1](https://github.com/Delici0u-s/locaLeaf/releases/tag/engine-busytex-1.4.1).
-  It checks the file's SHA-256 (`7a912aa15f9e534b1948566771bf2510ca704fab3c3fdece7f75bc6558525a92`, the same as in
+  package would be over addons.mozilla.org's 250 MiB limit (and over its 100 MiB limit per file). LocaLeaf
+  downloads it once, on first use, from an unmodified copy on GitHub Pages, repository
+  [localeaf-engine](https://github.com/Delici0u-s/localeaf-engine), in three 64 MiB pieces (git refuses files over
+  100 MB); `cat` of the pieces is the original file. GitHub Pages allows cross-origin downloads, so the add-on needs
+  no host permission for it. LocaLeaf checks the joined file's SHA-256 (`7a912aa15f9e534b1948566771bf2510ca704fab3c3fdece7f75bc6558525a92`, the same as in
   the archive) before using it, and keeps it in the browser's cache storage. It is data that TeX reads, not code.
   See `extension/src/offscreen/host.ts` (`ensureDownloads`) and `extension/src/engine/assets.ts`.
 - **Chromium:** the bundle is shipped in the package, in three gzipped parts (`.part0`–`.part2`) because of its

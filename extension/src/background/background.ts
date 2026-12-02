@@ -5,7 +5,7 @@ import { isSafeProjectId } from '../shared/safe-path'
 import { closeEngine, engineReady, ensureEngine as startEngine } from 'olr-engine-place'
 import { EMPTY_STATS, STORAGE_KEYS, getStored, mergeSettings, type CompileStats } from '../shared/settings'
 import { lastKey, liveKey, type BackgroundRequest, type LastCompile, type LiveState } from '../shared/messages'
-import { BUILTIN_SITES, scriptMatches } from '../shared/sites'
+import { BUILTIN_SITES, hostPermissions, scriptMatches } from '../shared/sites'
 import engineConfig from '../../../config/engine.json'
 
 const SCRIPT_IDS = { page: 'olr-page', content: 'olr-content' }
@@ -133,8 +133,40 @@ function updateBadge(tabId: number, change: { live?: { state: LiveState; text: s
   }).catch(() => undefined) // the tab may be gone
 }
 
+// ---- turning a site on (popup) ----
+// The browser closes the popup while it shows the permission prompt, so the popup's own code after "Allow" never
+// runs. It tells the background first; the background turns the site on once the permission arrives.
+
+/** How long a "turn on" from the popup waits for the user to answer the permission prompt. */
+const ENABLE_WAIT_MS = 5 * 60_000
+const PENDING_ENABLE = 'pendingEnable'
+
+async function enableSite(origin: string, tabId?: number) {
+  const origins = await getStored('origins')
+  if (origins.includes(origin)) return // done already (the popup and the permission event both get here)
+  await chrome.storage.local.set({ origins: [...origins, origin] })
+  if (tabId !== undefined) chrome.tabs.reload(tabId).catch(() => undefined)
+}
+
+chrome.permissions.onAdded.addListener(async () => {
+  const pending = (await chrome.storage.session.get(PENDING_ENABLE))[PENDING_ENABLE] as { origin: string; tabId?: number; at: number } | undefined
+  if (!pending || Date.now() - pending.at > ENABLE_WAIT_MS) return
+  if (!(await chrome.permissions.contains({ origins: hostPermissions([pending.origin]) }))) return
+  await chrome.storage.session.remove(PENDING_ENABLE)
+  await enableSite(pending.origin, pending.tabId)
+})
+
 chrome.runtime.onMessage.addListener((msg: BackgroundRequest, sender, sendResponse) => {
   switch (msg.type) {
+    case 'enableSite': {
+      // only LocaLeaf's popup turns sites on
+      if (!sender.url?.startsWith(chrome.runtime.getURL('popup.html'))) return false
+      const done = msg.whenGranted
+        ? chrome.storage.session.set({ [PENDING_ENABLE]: { origin: msg.origin, tabId: msg.tabId, at: Date.now() } })
+        : chrome.storage.session.remove(PENDING_ENABLE).then(() => enableSite(msg.origin, msg.tabId))
+      done.then(() => sendResponse({ ok: true }), e => sendResponse({ ok: false, error: String(e) }))
+      return true
+    }
     case 'ensureEngine':
       ensureEngine().then(() => sendResponse({ ok: true }), e => sendResponse({ ok: false, error: String(e) }))
       return true

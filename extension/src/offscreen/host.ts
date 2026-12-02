@@ -5,7 +5,6 @@ import { fromWire, toBase64 } from '../shared/bytes'
 import { ENGINE_PORT, type EngineReply, type EngineRequest, type WireCompileResult } from '../shared/messages'
 import type { FromWorker, ToWorker } from '../engine/protocol'
 import { ASSET_CACHE, assetCacheKey, readParts } from '../engine/assets'
-import { hostPermissions } from '../shared/sites'
 
 export interface EngineConfig {
   idleMinutes: number
@@ -61,22 +60,21 @@ async function ensureDownloads() {
     const cache = await caches.open(ASSET_CACHE)
     const key = assetCacheKey(name, entry.sha256)
     if (await cache.match(key)) continue
-    if (!(await chrome.permissions.contains({ origins: hostPermissions(__ASSET_HOSTS__) }))) {
-      throw new Error(`LocaLeaf downloads TeX Live (${mb(entry.size)}) once from ${new URL(entry.download).host}: allow that in LocaLeaf's popup`)
-    }
     broadcast(`downloading TeX Live (${mb(entry.size)}, only this once)`)
-    const res = await fetch(entry.download)
-    if (!res.ok || !res.body) throw new Error(`downloading TeX Live failed: ${res.status} ${res.statusText}`)
     const bytes = new Uint8Array(entry.size)
     let loaded = 0, shown = 0
-    const reader = res.body.getReader()
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) break
-      if (loaded + value.length > entry.size) { await reader.cancel(); throw new Error('downloading TeX Live: larger than expected') }
-      bytes.set(value, loaded)
-      loaded += value.length
-      if (loaded - shown >= entry.size / 50) { shown = loaded; broadcast(`downloading TeX Live: ${mb(loaded)} of ${mb(entry.size)} (only this once)`) }
+    for (let i = 0; i < (entry.pieces ?? 1); i++) {
+      const res = await fetch(`${entry.download}.part${i}`).catch(() => null)
+      if (!res?.ok || !res.body) throw new Error(`downloading TeX Live failed${res ? `: ${res.status} ${res.statusText}` : ' (no connection?)'}`)
+      const reader = res.body.getReader()
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (loaded + value.length > entry.size) { await reader.cancel(); throw new Error('downloading TeX Live: larger than expected') }
+        bytes.set(value, loaded)
+        loaded += value.length
+        if (loaded - shown >= entry.size / 50) { shown = loaded; broadcast(`downloading TeX Live: ${mb(loaded)} of ${mb(entry.size)} (only this once)`) }
+      }
     }
     if (loaded !== entry.size) throw new Error('downloading TeX Live: incomplete')
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))

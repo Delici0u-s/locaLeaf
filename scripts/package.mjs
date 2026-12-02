@@ -2,7 +2,7 @@
 // THIRD_PARTY.md: release/localeaf-<version>.zip (Chromium: unzip, then "Load unpacked" on the folder) and
 // release/localeaf-firefox-<version>.zip (Firefox: signed by addons.mozilla.org before it installs permanently).
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROOT, readJson } from './lib.mjs'
 
@@ -10,7 +10,9 @@ const version = readJson('package.json').version
 // a release of an existing version isn't silently replaced (bump the version, or pass --force)
 const force = process.argv.includes('--force')
 const TARGETS = [
-  { browser: 'chromium', dir: 'dist-release', zip: `localeaf-${version}.zip` },
+  // unpacked: the newest Chromium release, unzipped for "Load unpacked" (same folder every time, so the browser
+  // keeps the extension and its settings: reload it after packaging)
+  { browser: 'chromium', dir: 'dist-release', zip: `localeaf-${version}.zip`, unpacked: 'chrome-unpacked' },
   { browser: 'firefox', dir: 'dist-release-firefox', zip: `localeaf-firefox-${version}.zip` },
 ]
 mkdirSync(join(ROOT, 'release'), { recursive: true })
@@ -35,4 +37,12 @@ for (const t of TARGETS) {
   rmSync(zip, { force: true })
   execFileSync('zip', ['-q', '-r', '-X', zip, '.', '-x', '*.map'], { cwd: join(ROOT, t.dir) })
   console.log(`release (${t.browser}): ${zip} (${(statSync(zip).size / 1048576).toFixed(0)} MB)`)
+  if (t.unpacked) {
+    const dir = join(ROOT, 'release', t.unpacked)
+    // only ever holds an unzipped release: refuse to clear a folder that looks like something else
+    if (existsSync(dir) && !existsSync(join(dir, 'manifest.json')) && readdirSync(dir).length) throw new Error(`${dir} isn't an unpacked release; not replacing it`)
+    rmSync(dir, { recursive: true, force: true })
+    execFileSync('unzip', ['-q', zip, '-d', dir])
+    console.log(`unpacked (${t.browser}): ${dir} (load it with "Load unpacked", then reload after each npm run package)`)
+  }
 }
