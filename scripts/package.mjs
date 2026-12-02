@@ -53,8 +53,15 @@ for (const t of TARGETS) {
 
 // From the last commit, so it matches the packages only if those paths have no uncommitted changes.
 const sourceZip = join(ROOT, 'release', `localeaf-${version}-src.zip`)
-const dirty = execFileSync('git', ['status', '--porcelain', '--', ...SOURCE_PATHS], { cwd: ROOT, encoding: 'utf8' }).trim()
-if (dirty) {
+let dirty = ''
+try {
+  dirty = execFileSync('git', ['status', '--porcelain', '--', ...SOURCE_PATHS], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+} catch {
+  dirty = null // not a git checkout (e.g. built from the source package itself): nothing to archive
+}
+if (dirty === null) {
+  console.log('source: skipped (not a git checkout)')
+} else if (dirty) {
   console.log(`source: not written, uncommitted changes in it (commit first, then package again):\n${dirty}`)
 } else {
   rmSync(sourceZip, { force: true })
