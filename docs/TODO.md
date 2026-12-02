@@ -1,6 +1,13 @@
 # LocaLeaf TODO
 
-## Next release (0.2.0)
+## Next release (after 0.2.1.3)
+
+- [ ] Ask for the CTAN mirror only when needed: turning a site on asks only for that site. The popup asks for the
+  mirror (its "Allow access to the mirror" button exists) once a project needs a TeX Live package that neither the
+  bundle nor the package server has; until then such a project compiles on the server, with a notice saying why.
+  (The mirror needs a host permission because CTAN mirrors send no CORS header; TeXlyre's package server does.)
+
+## 0.2.0 / 0.2.1.3 (released)
 
 - [ ] Performance: measure where compile time goes (engine, WASM runtime, page), fix the biggest costs, update
   `docs/BENCHMARKS.md`. Done so far: package-server lookups (skip files TeX Live lacks, remember misses), memory
@@ -11,8 +18,8 @@
 - [x] Root cause of "TeX capacity exceeded" (below), time-boxed: not reproducible any more; the retry logs it now.
 - [x] Firefox support: `npm run build:firefox`, `npm run package` makes `localeaf-firefox-<version>.zip`,
   `npm run test:e2e:firefox`. addons-linter: 0 errors (the bundle ships in 64 MB parts: AMO refuses files over 100 MB).
-- [ ] Before releasing: sign the Firefox zip on addons.mozilla.org (unlisted, `web-ext sign --channel=unlisted`, needs
-  the author's AMO API key) and attach the signed `.xpi` to the release as `localeaf-firefox-<version>.xpi`.
+- [x] Firefox Add-ons: 0.2.1.3 listed (https://addons.mozilla.org/firefox/addon/localeaf/); the signed `.xpi` goes to
+  the GitHub release as `localeaf-firefox-<version>.xpi`.
 - [x] Before releasing: re-record the README GIF (`docs/media/race.gif`) with overleaf.com as the server side
   instead of a self-hosted server (done by the author).
 
