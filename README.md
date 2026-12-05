@@ -20,12 +20,11 @@ Exact times depend on your hardware and the server's load.*
 
 ### Chrome, Brave, Edge and other Chromium browsers
 
-<!-- TODO: check the Chrome Web Store link once the store has published LocaLeaf -->
-Install it from the **[Chrome Web Store](https://chromewebstore.google.com/detail/localeaf/cnioljhgfnjgcdeiiihkpcmihjpankff)**;
+Install it from the **[Chrome Web Store](https://chromewebstore.google.com/detail/cnioljhgfnjgcdeiiihkpcmihjpankff)**;
 the browser keeps it up to date.
 Brave and Edge install from there too (Edge asks to allow extensions from other stores).
 
-**By hand:** download `localeaf-<version>.zip` (about 190 MB) from the
+**By hand:** download `localeaf-<version>.zip` from the
 [latest release](https://github.com/Delici0u-s/locaLeaf/releases/latest), unzip it into a new, empty folder that
 you keep, open your browser's extension page (`chrome://extensions`, `brave://extensions`, `edge://extensions`),
 turn on **Developer mode** and click **Load unpacked** on that folder. To update, replace the files in the same
